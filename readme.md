@@ -117,3 +117,4 @@ Madoka-main/
 
 - 验证码识别基于 [ddddocr_web](https://github.com/lyc8503/ddddocr_web)。
 - 页面正文提取使用 [Mozilla Readability](https://github.com/mozilla/readability)。
+- 最终感谢[@](https://github.com/CumuloCumulo)学长！！！这个框架！！
