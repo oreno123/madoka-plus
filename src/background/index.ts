@@ -25,6 +25,7 @@ import {
   resolveContextContent,
   searchAllContexts,
 } from './context'
+import { handleGitHubSearch } from './githubSearch'
 
 /**
  * Get the current active tab
@@ -415,7 +416,7 @@ chrome.runtime.onConnect.addListener((port) => {
     if (msg.type !== 'githubSearch') return
     const userQuery = (msg.userQuery as string) || ''
     handleGitHubSearch(userQuery)
-      .then((result) => {
+      .then((result: { success: boolean; query?: string; items?: unknown[]; error?: string }) => {
         try {
           port.postMessage(result)
         } catch (_) {}

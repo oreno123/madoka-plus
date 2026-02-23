@@ -5,7 +5,7 @@
 
 import { useCallback } from 'react'
 import { useChatContext } from '../context/ChatContext'
-import { getActiveTab, sendToBackground, sendGitHubSearch } from '../../shared/messaging'
+import { getActiveTab, sendGitHubSearch } from '../../shared/messaging'
 
 const GITHUB_CMD_PREFIX = /^\/(github|find|找项目)\s+/i
 
