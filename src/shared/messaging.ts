@@ -27,6 +27,51 @@ export async function sendToBackground<T = unknown>(
 }
 
 /**
+ * 找项目：通过长连接 Port 调用，避免长时间请求导致 message port closed
+ */
+export function sendGitHubSearch(userQuery: string): Promise<{
+  success: boolean
+  query?: string
+  items?: Array<{
+    full_name: string
+    html_url: string
+    description: string
+    stargazers_count: number
+    language: string
+    updated_at: string
+  }>
+  error?: string
+}> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    try {
+      const port = chrome.runtime.connect({ name: 'madoka-github-search' })
+      const onMessage = (msg: unknown) => {
+        if (settled) return
+        settled = true
+        port.onMessage.removeListener(onMessage)
+        port.disconnect()
+        resolve(msg as Parameters<typeof resolve>[0])
+      }
+      port.onMessage.addListener(onMessage)
+      port.onDisconnect.addListener(() => {
+        if (settled) return
+        if (chrome.runtime.lastError) {
+          settled = true
+          reject(new Error(chrome.runtime.lastError.message))
+        }
+      })
+      port.postMessage({ type: 'githubSearch', userQuery })
+    } catch (e) {
+      if (!settled) {
+        settled = true
+        reject(e)
+      }
+    }
+  })
+}
+
+/**
  * 发送消息到 Content Script
  */
 export async function sendToContentScript<T = unknown>(

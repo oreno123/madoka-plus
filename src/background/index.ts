@@ -408,6 +408,26 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   return false
 })
 
+// 找项目使用长连接 Port，避免长时间请求导致 message port closed
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'madoka-github-search') return
+  port.onMessage.addListener((msg: { type?: string; userQuery?: string }) => {
+    if (msg.type !== 'githubSearch') return
+    const userQuery = (msg.userQuery as string) || ''
+    handleGitHubSearch(userQuery)
+      .then((result) => {
+        try {
+          port.postMessage(result)
+        } catch (_) {}
+      })
+      .catch((e: Error) => {
+        try {
+          port.postMessage({ success: false, error: e.message })
+        } catch (_) {}
+      })
+  })
+})
+
 /**
  * Handle read page request
  */
