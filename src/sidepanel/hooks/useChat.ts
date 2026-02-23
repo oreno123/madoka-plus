@@ -5,7 +5,7 @@
 
 import { useCallback } from 'react'
 import { useChatContext } from '../context/ChatContext'
-import { getActiveTab, sendToBackground } from '../../shared/messaging'
+import { getActiveTab, sendToBackground, sendGitHubSearch } from '../../shared/messaging'
 
 const GITHUB_CMD_PREFIX = /^\/(github|find|找项目)\s+/i
 
@@ -31,19 +31,7 @@ export function useChat() {
           return
         }
         try {
-          const res = await sendToBackground<{
-            success: boolean
-            query?: string
-            items?: Array<{
-              full_name: string
-              html_url: string
-              description: string
-              stargazers_count: number
-              language: string
-              updated_at: string
-            }>
-            error?: string
-          }>({ action: 'githubSearch', userQuery })
+          const res = await sendGitHubSearch(userQuery)
           if (res.success && res.items?.length) {
             finishResponse(`找到以下项目（搜索串: ${res.query}）：`, res.items)
           } else {
