@@ -12,6 +12,7 @@ import { usePromptTemplates } from '../../hooks/usePromptTemplates'
 import { ContextPicker } from './ContextPicker'
 import { AttachedContextBar } from './AttachedContextBar'
 import { PromptTemplateManager } from './PromptTemplateManager'
+import { BlockSelector } from '../BlockSelector'
 import { sendToBackground } from '../../../shared/messaging'
 import type { AnyContextRef } from '../../../shared/context-types'
 
@@ -24,9 +25,12 @@ export function Composer() {
     removeContextRef,
     clearContextRefs,
     resolveContextRef,
+    activeConversation,
+    dispatch,
   } = useChatContext()
   
   const { sendMessage, isResponding, searchStatus } = useChat()
+  const selectedBlocks = activeConversation?.selectedBlocks || []
   
   // 提示词模板管理
   const {
@@ -106,6 +110,33 @@ export function Composer() {
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`
     }
   }, [input])
+
+  // 检查是否有待处理的问题（从翻译功能的"问 AI"按钮）
+  useEffect(() => {
+    const checkPendingQuestion = async () => {
+      try {
+        const result = await chrome.storage.session.get('pendingQuestion')
+        if (result.pendingQuestion) {
+          // 将问题填入输入框
+          setInput(result.pendingQuestion)
+          // 清空存储，避免重复填入
+          await chrome.storage.session.remove('pendingQuestion')
+          // 聚焦输入框
+          textareaRef.current?.focus()
+        }
+      } catch (e) {
+        console.error('[Composer] Failed to check pending question:', e)
+      }
+    }
+
+    // 立即检查一次
+    checkPendingQuestion()
+
+    // 定期检查（每2秒检查一次）
+    const interval = setInterval(checkPendingQuestion, 2000)
+
+    return () => clearInterval(interval)
+  }, [])
 
   // 处理 @ 触发
   const handleInputChange = useCallback((value: string) => {
@@ -293,6 +324,14 @@ export function Composer() {
       </AnimatePresence>
 
       <div className={`composer-card ${isFocused ? 'focused' : ''} ${pickerOpen ? 'picker-open' : ''}`}>
+        {/* Block Selector - 记忆板块选择 */}
+        <div className="px-3 py-2 border-b border-[var(--border-primary)]">
+          <BlockSelector
+            selectedBlocks={selectedBlocks}
+            onChange={(blocks) => dispatch({ type: 'SET_SELECTED_BLOCKS', payload: blocks })}
+          />
+        </div>
+
         {/* Context Picker 弹出菜单 */}
         <ContextPicker
           ref={pickerRef}

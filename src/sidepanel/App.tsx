@@ -5,12 +5,15 @@
 
 import { useState } from 'react'
 import { ChatProvider, useChatContext } from './context/ChatContext'
+import { useSettings } from './hooks/useSettings'
 import { Sidebar } from './components/layout/Sidebar'
 import { MessageList } from './components/MessageList'
 import { Composer } from './components/composer'
 import { SettingsPanel } from './components/SettingsPanel'
 import { ActionPlan } from './components/ActionPlan'
 import { LinkSummaryPanel } from './components/LinkSummaryPanel'
+import { MemoryOverview } from './components/MemoryOverview'
+import { ApiKeySetup } from './components/ApiKeySetup'
 import { AnimatePresence, motion } from 'framer-motion'
 
 function MainContent() {
@@ -51,6 +54,20 @@ function MainContent() {
         exit={{ opacity: 0 }}
       >
         <SettingsPanel />
+      </motion.div>
+    )
+  }
+
+  // Show memory overview
+  if (view === 'memory') {
+    return (
+      <motion.div
+        className="flex-1 flex flex-col h-full bg-[var(--bg-primary)]"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+      >
+        <MemoryOverview />
       </motion.div>
     )
   }
@@ -297,6 +314,26 @@ function AgentWelcome() {
 }
 
 function AppContent() {
+  const { config, loading } = useSettings()
+
+  // Wait for config to load
+  if (loading) {
+    return (
+      <div className="flex h-screen bg-[var(--bg-primary)] overflow-hidden items-center justify-center">
+        <div className="text-[var(--text-secondary)]">Loading...</div>
+      </div>
+    )
+  }
+
+  // First time setup - no API Key configured
+  if (!config.apiKey) {
+    return (
+      <div className="flex h-screen bg-[var(--bg-primary)] overflow-hidden">
+        <ApiKeySetup />
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-screen bg-[var(--bg-primary)] overflow-hidden">
       {/* Sidebar */}

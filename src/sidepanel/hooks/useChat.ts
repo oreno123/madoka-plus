@@ -10,7 +10,8 @@ import { getActiveTab, sendGitHubSearch } from '../../shared/messaging'
 const GITHUB_CMD_PREFIX = /^\/(github|find|找项目)\s+/i
 
 export function useChat() {
-  const { state, addMessage, startResponse, finishResponse, dispatch, mode, pageContent } = useChatContext()
+  const { state, addMessage, startResponse, finishResponse, dispatch, mode, pageContent, activeConversation } = useChatContext()
+  const selectedBlocks = activeConversation?.selectedBlocks || []
 
   const sendMessage = useCallback(
     async (content: string) => {
@@ -68,6 +69,7 @@ export function useChat() {
         pageContent: pageContent?.markdown,
         tabId: tab?.id,
         autoReadPage: useSmartChat && !pageContent,
+        selectedBlocks,
       })
 
       if (pageContent) {

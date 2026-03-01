@@ -3,18 +3,159 @@
  * Settings configuration panel
  */
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useChatContext } from '../context/ChatContext'
 import { useSettings } from '../hooks/useSettings'
 import { variants } from '../styles/animations'
 import { MODEL_OPTIONS, MAX_RESULTS_OPTIONS } from '../../shared/constants'
 import { ThemeToggleSwitch } from './common/ThemeToggle'
+import { sendToBackground } from '../../shared/messaging'
+import type { MemorySettings, ObsidianSettings, Episode } from '../../shared/memory-types'
+import { DEFAULT_MEMORY_SETTINGS } from '../../shared/memory-types'
 
 export function SettingsPanel() {
   const { setView } = useChatContext()
   const { config, loading, saving, saveStatus, updateConfig, save } = useSettings()
   const [showPassword, setShowPassword] = useState(false)
+  const [memorySettings, setMemorySettings] = useState<MemorySettings>(DEFAULT_MEMORY_SETTINGS)
+  const [memoryLoading, setMemoryLoading] = useState(true)
+  const [memorySaving, setMemorySaving] = useState(false)
+  const [memorySaveStatus, setMemorySaveStatus] = useState<'idle' | 'success' | 'error'>('idle')
+  const [obsidianSettings, setObsidianSettings] = useState<ObsidianSettings | null>(null)
+  const [, setObsidianLoading] = useState(true)
+  const [obsidianError, setObsidianError] = useState<string | null>(null)
+  const [selectingDir, setSelectingDir] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [syncResult, setSyncResult] = useState<{ success: number; failed: number } | null>(null)
+
+  useEffect(() => {
+    const loadMemorySettings = async () => {
+      try {
+        // 并行加载设置，带超时保护
+        const [res, obsRes] = await Promise.all([
+          sendToBackground<{ success: boolean; settings: MemorySettings }>({ action: 'memoryGetSettings' }),
+          sendToBackground<{ success: boolean; settings: ObsidianSettings }>({ action: 'memoryGetObsidianSettings' })
+        ])
+        
+        if (res.success && res.settings) {
+          setMemorySettings(res.settings)
+        }
+        if (obsRes.success && obsRes.settings) {
+          setObsidianSettings(obsRes.settings)
+        }
+      } catch (e) {
+        console.error('[Settings] 加载记忆设置失败:', e)
+      } finally {
+        setMemoryLoading(false)
+        setObsidianLoading(false)
+      }
+    }
+    loadMemorySettings()
+  }, [])
+
+  const updateMemorySetting = (key: keyof MemorySettings, value: unknown) => {
+    setMemorySettings((prev) => ({ ...prev, [key]: value as never }))
+  }
+
+  const saveMemorySettings = async () => {
+    setMemorySaving(true)
+    setMemorySaveStatus('idle')
+    try {
+      const res = await sendToBackground<{ success: boolean }>({ action: 'memorySaveSettings', settings: memorySettings })
+      if (res.success) {
+        setMemorySaveStatus('success')
+        setTimeout(() => setMemorySaveStatus('idle'), 2000)
+      } else {
+        setMemorySaveStatus('error')
+      }
+    } catch (e) {
+      console.error('[Settings] 保存记忆设置失败:', e)
+      setMemorySaveStatus('error')
+    } finally {
+      setMemorySaving(false)
+    }
+  }
+
+  const handleSelectObsidianDir = async () => {
+    setSelectingDir(true)
+    setObsidianError(null)
+    try {
+      if (typeof window.showDirectoryPicker !== 'function') {
+        setObsidianError('您的浏览器不支持选择目录功能')
+        return
+      }
+      const dirHandle = await window.showDirectoryPicker()
+      const res = await sendToBackground<{ success: boolean }>({
+        action: 'memorySaveObsidianSettings',
+        settings: { rootDirHandle: dirHandle }
+      })
+      if (res.success) {
+        setObsidianSettings(prev => prev ? { ...prev, rootDirHandle: dirHandle } : {
+          rootDirHandle: dirHandle,
+          subDir: 'MadokaMemory',
+          frontmatterFormat: 'yaml',
+          lastSyncAt: 0
+        })
+      } else {
+        setObsidianError('保存设置失败')
+      }
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') {
+        // 用户取消选择，不显示错误
+      } else if ((err as Error).name === 'SecurityError') {
+        setObsidianError('权限被拒绝：无法访问所选目录')
+      } else {
+        setObsidianError('选择目录失败：' + (err as Error).message)
+      }
+    } finally {
+      setSelectingDir(false)
+    }
+  }
+
+  const handleSyncToObsidian = async () => {
+    if (!obsidianSettings?.rootDirHandle) {
+      setObsidianError('请先选择 Obsidian 库目录')
+      return
+    }
+    setSyncing(true)
+    setSyncResult(null)
+    setObsidianError(null)
+    try {
+      // 获取所有记忆
+      const allRes = await sendToBackground<{ success: boolean; episodes?: Episode[] }>({ action: 'memoryGetAll' })
+      if (!allRes.success || !allRes.episodes) {
+        setObsidianError('获取记忆失败')
+        return
+      }
+      // 筛选未同步的记忆
+      const unsynced = allRes.episodes.filter(ep => ep.syncStatus !== 'success')
+      if (unsynced.length === 0) {
+        setSyncResult({ success: 0, failed: 0 })
+        return
+      }
+      // 导入 writeEpisodesToObsidianWithHandle
+      const { writeEpisodesToObsidianWithHandle } = await import('../../background/obsidianSync')
+      const result = await writeEpisodesToObsidianWithHandle(
+        obsidianSettings.rootDirHandle as FileSystemDirectoryHandle,
+        unsynced
+      )
+      // 更新同步状态
+      for (const entry of result.writtenEntries) {
+        await sendToBackground({
+          action: 'memoryUpdateEpisodeSyncStatus',
+          uid: entry.uid,
+          syncStatus: 'success',
+          markdownPath: entry.markdownPath
+        })
+      }
+      setSyncResult({ success: result.written, failed: result.failed })
+    } catch (err) {
+      setObsidianError('同步失败：' + (err as Error).message)
+    } finally {
+      setSyncing(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -174,6 +315,153 @@ export function SettingsPanel() {
             </select>
           </div>
         </section>
+
+        {/* Memory Settings */}
+        {!memoryLoading && (
+          <section>
+            <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">
+              记忆系统
+            </h3>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)]">
+                <div>
+                  <div className="text-sm text-[var(--text-primary)]">启用记忆</div>
+                  <div className="text-xs text-[var(--text-muted)]">自动保存对话中的重要信息</div>
+                </div>
+                <button
+                  onClick={() => updateMemorySetting('enabled', !memorySettings.enabled)}
+                  className={`relative w-11 h-6 rounded-full transition-colors ${
+                    memorySettings.enabled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--bg-tertiary)]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
+                      memorySettings.enabled ? 'translate-x-5' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)]">
+                <div>
+                  <div className="text-sm text-[var(--text-primary)]">用户画像</div>
+                  <div className="text-xs text-[var(--text-muted)]">记录您的偏好和特征</div>
+                </div>
+                <button
+                  onClick={() => updateMemorySetting('userProfileEnabled', !memorySettings.userProfileEnabled)}
+                  className={`relative w-11 h-6 rounded-full transition-colors ${
+                    memorySettings.userProfileEnabled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--bg-tertiary)]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
+                      memorySettings.userProfileEnabled ? 'translate-x-5' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)]">
+                <div>
+                  <div className="text-sm text-[var(--text-primary)]">Obsidian 同步</div>
+                  <div className="text-xs text-[var(--text-muted)]">将记忆同步到 Obsidian 笔记</div>
+                </div>
+                <button
+                  onClick={() => updateMemorySetting('obsidianSyncEnabled', !memorySettings.obsidianSyncEnabled)}
+                  className={`relative w-11 h-6 rounded-full transition-colors ${
+                    memorySettings.obsidianSyncEnabled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--bg-tertiary)]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
+                      memorySettings.obsidianSyncEnabled ? 'translate-x-5' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Obsidian 目录选择和同步 */}
+              {memorySettings.obsidianSyncEnabled && (
+                <div className="p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm text-[var(--text-primary)]">Obsidian 库目录</div>
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {obsidianSettings?.rootDirHandle
+                          ? '已选择目录'
+                          : '请选择 Obsidian 库根目录'}
+                      </div>
+                    </div>
+                    <motion.button
+                      className="px-3 py-1.5 bg-[var(--accent-primary)] text-white text-xs font-medium rounded-lg disabled:opacity-50"
+                      onClick={handleSelectObsidianDir}
+                      disabled={selectingDir}
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      {selectingDir ? '选择中...' : '选择目录'}
+                    </motion.button>
+                  </div>
+
+                  {obsidianSettings?.rootDirHandle && (
+                    <motion.button
+                      className="w-full py-2 bg-[var(--bg-tertiary)] text-[var(--text-primary)] text-sm font-medium rounded-lg border border-[var(--border-primary)] hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-50"
+                      onClick={handleSyncToObsidian}
+                      disabled={syncing}
+                      whileHover={{ scale: 1.01 }}
+                      whileTap={{ scale: 0.99 }}
+                    >
+                      {syncing ? '同步中...' : '立即同步到 Obsidian'}
+                    </motion.button>
+                  )}
+
+                  {syncResult && (
+                    <motion.div
+                      className="text-center text-xs text-[var(--accent-success)]"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                    >
+                      同步完成：成功 {syncResult.success} 条，失败 {syncResult.failed} 条
+                    </motion.div>
+                  )}
+
+                  {obsidianError && (
+                    <motion.div
+                      className="text-xs text-[var(--accent-danger)]"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                    >
+                      {obsidianError}
+                    </motion.div>
+                  )}
+                </div>
+              )}
+
+              <motion.button
+                className="w-full py-2 bg-[var(--bg-tertiary)] text-[var(--text-primary)] text-sm font-medium rounded-lg border border-[var(--border-primary)] hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-50"
+                onClick={saveMemorySettings}
+                disabled={memorySaving}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+              >
+                {memorySaving ? '保存中...' : '保存记忆设置'}
+              </motion.button>
+
+              {memorySaveStatus !== 'idle' && (
+                <motion.div
+                  className={`text-center text-xs ${
+                    memorySaveStatus === 'success' ? 'text-[var(--accent-success)]' : 'text-[var(--accent-danger)]'
+                  }`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                >
+                  {memorySaveStatus === 'success' ? '✓ 记忆设置已保存' : '✕ 保存失败'}
+                </motion.div>
+              )}
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Save button */}

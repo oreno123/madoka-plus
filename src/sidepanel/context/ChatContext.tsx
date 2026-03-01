@@ -37,7 +37,7 @@ import { initializeTheme, setTheme as setDocTheme } from '../styles/theme'
 // ============ Types ============
 
 export type AppMode = 'chat' | 'agent'
-export type ViewState = 'chat' | 'settings' | 'linkSummary'
+export type ViewState = 'chat' | 'settings' | 'linkSummary' | 'memory'
 
 // Link Summary State
 export interface LinkSummaryPoint {
@@ -69,6 +69,8 @@ export interface Conversation {
   agent: AgentState
   // Context references (like Cursor's @file)
   attachedContext: AttachedContext
+  // Memory blocks selected for this conversation
+  selectedBlocks: string[]
 }
 
 // Agent state
@@ -124,6 +126,7 @@ function createConversation(mode: AppMode = 'chat'): Conversation {
     pageContent: null,
     agent: { ...initialAgentState },
     attachedContext: { ...emptyAttachedContext },
+    selectedBlocks: [],
   }
 }
 
@@ -185,6 +188,9 @@ type AppAction =
   // Link Summary actions
   | { type: 'SET_LINK_SUMMARY'; payload: LinkSummaryState }
   | { type: 'CLEAR_LINK_SUMMARY' }
+  // Memory block selection actions
+  | { type: 'SET_SELECTED_BLOCKS'; payload: string[] }
+  | { type: 'TOGGLE_BLOCK'; payload: string }
   // Hydration
   | { type: 'HYDRATE'; payload: Partial<AppState> }
 
@@ -487,6 +493,23 @@ function appReducer(state: AppState, action: AppAction): AppState {
         linkSummary: null,
         view: 'chat',
       }
+
+    case 'SET_SELECTED_BLOCKS':
+      return updateActiveConversation(state, conv => ({
+        ...conv,
+        selectedBlocks: action.payload,
+      }))
+
+    case 'TOGGLE_BLOCK':
+      return updateActiveConversation(state, conv => {
+        const blocks = conv.selectedBlocks.includes(action.payload)
+          ? conv.selectedBlocks.filter(b => b !== action.payload)
+          : [...conv.selectedBlocks, action.payload]
+        return {
+          ...conv,
+          selectedBlocks: blocks,
+        }
+      })
 
     case 'HYDRATE':
       return { ...state, ...action.payload }

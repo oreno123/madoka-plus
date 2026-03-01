@@ -6,6 +6,7 @@
 import type { SearchEngine, SearchContext } from '../shared/types'
 import type { ActionParams, ActionSpace, ActionResult } from '../shared/action-types'
 import type { AnyContextRef } from '../shared/context-types'
+import type { UserProfile } from '../shared/memory-types'
 import { getConfig, saveConfig } from './config'
 import { searchAndRead, searchAndReadMultiRound } from './search'
 import {
@@ -26,6 +27,27 @@ import {
   searchAllContexts,
 } from './context'
 import { handleGitHubSearch } from './githubSearch'
+import {
+  memoryAddEpisode,
+  memoryQuery,
+  memoryGetAll,
+  memoryGetBlockList,
+  memoryUpdate,
+  memoryUpdateEpisodeSyncStatus,
+  memoryDelete,
+  memoryGetEpisodesByConversation,
+  memoryDeleteByConversationId,
+  memoryGetSettings,
+  memorySaveSettings,
+  memoryRunCleanup,
+  memoryGetCleanupLogs,
+  memoryCheckQuotaAndCleanup,
+  memoryGetUserProfile,
+  memorySaveUserProfile,
+  memoryGetObsidianSettings,
+  memorySaveObsidianSettings,
+} from './memoryWorker'
+import { detectMemoryUsage, calculateWeightAdjustment } from './memoryUsageDetector'
 
 /**
  * Get the current active tab
@@ -406,6 +428,228 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true
   }
 
+  // ============ Memory (local only) ============
+
+  if (request.action === 'memoryAddEpisode') {
+    ;(async () => {
+      try {
+        const result = await memoryAddEpisode(request.payload)
+        sendResponse({ success: true, uid: result.uid, episode: result.episode })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryQuery') {
+    ;(async () => {
+      try {
+        const result = await memoryQuery(request)
+        sendResponse({ success: true, ...result })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryGetAll') {
+    ;(async () => {
+      try {
+        const result = await memoryGetAll()
+        sendResponse({ success: true, ...result })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryGetBlockList') {
+    ;(async () => {
+      try {
+        const result = await memoryGetBlockList()
+        sendResponse({ success: true, ...result })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryUpdate') {
+    ;(async () => {
+      try {
+        const result = await memoryUpdate(request.uid, request.updates || {})
+        sendResponse(result)
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryUpdateEpisodeSyncStatus') {
+    ;(async () => {
+      try {
+        const result = await memoryUpdateEpisodeSyncStatus(
+          request.uid,
+          request.syncStatus as 'success' | 'failed' | 'retrying' | 'pending' | '',
+          request.markdownPath as string | undefined
+        )
+        sendResponse(result)
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryDelete') {
+    ;(async () => {
+      try {
+        const result = await memoryDelete(request.uid)
+        sendResponse(result)
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryGetEpisodesByConversation') {
+    ;(async () => {
+      try {
+        const result = await memoryGetEpisodesByConversation(request.conversationId as string)
+        sendResponse({ success: true, ...result })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryDeleteByConversationId') {
+    ;(async () => {
+      try {
+        const result = await memoryDeleteByConversationId(request.conversationId as string)
+        sendResponse(result)
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryGetSettings') {
+    ;(async () => {
+      try {
+        const settings = await memoryGetSettings()
+        sendResponse({ success: true, settings })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memorySaveSettings') {
+    ;(async () => {
+      try {
+        const result = await memorySaveSettings(request.settings || {})
+        sendResponse(result)
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryRunCleanup') {
+    ;(async () => {
+      try {
+        const result = await memoryRunCleanup()
+        sendResponse({ success: true, ...result })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryGetCleanupLogs') {
+    ;(async () => {
+      try {
+        const result = await memoryGetCleanupLogs(request.limit ?? 50)
+        sendResponse({ success: true, ...result })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryCheckQuotaAndCleanup') {
+    ;(async () => {
+      try {
+        const result = await memoryCheckQuotaAndCleanup()
+        sendResponse({ success: true, ...result })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryGetUserProfile') {
+    ;(async () => {
+      try {
+        const result = await memoryGetUserProfile()
+        sendResponse({ success: true, ...result })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memorySaveUserProfile') {
+    ;(async () => {
+      try {
+        const result = await memorySaveUserProfile(request.profile as UserProfile)
+        sendResponse(result)
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memoryGetObsidianSettings') {
+    ;(async () => {
+      try {
+        const settings = await memoryGetObsidianSettings()
+        sendResponse({ success: true, settings })
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
+  if (request.action === 'memorySaveObsidianSettings') {
+    ;(async () => {
+      try {
+        const result = await memorySaveObsidianSettings(request.settings || {})
+        sendResponse(result)
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message })
+      }
+    })()
+    return true
+  }
+
   return false
 })
 
@@ -469,6 +713,7 @@ async function handleSmartChatRequest(
     pageContent?: string
     tabId?: number
     autoReadPage?: boolean
+    selectedBlocks?: string[]
   },
   sender: chrome.runtime.MessageSender
 ) {
@@ -487,10 +732,15 @@ async function handleSmartChatRequest(
     let pageContent = request.pageContent || null
     let searchContext: SearchContext | null = null
 
+    // Get memory settings to determine if we should request memory tags
+    const memorySettings = await memoryGetSettings()
+    const shouldRequestMemoryTags = memorySettings.enabled
+
     console.log('[Madoka BG] Smart chat request:', {
       message: request.message,
       hasPageContent: !!pageContent,
       autoReadPage: request.autoReadPage,
+      memoryEnabled: shouldRequestMemoryTags,
     })
 
     // Auto-read page if requested and no content provided
@@ -560,10 +810,62 @@ async function handleSmartChatRequest(
       }
     }
 
+    // Build memory context
+    let memoryContext = ''
+    try {
+      // Always get user profile first (most important)
+      const profileRes = await memoryGetUserProfile()
+      if (profileRes.profile) {
+        const profileItems: string[] = []
+        Object.entries(profileRes.profile).forEach(([key, value]) => {
+          if (key === 'updatedAt') return
+          if (typeof value === 'object' && value !== null) {
+            Object.entries(value as Record<string, unknown>).forEach(([k, v]) => {
+              if (v && String(v).trim()) {
+                profileItems.push(`${k}: ${v}`)
+              }
+            })
+          }
+        })
+        if (profileItems.length > 0) {
+          memoryContext = '- 用户画像: ' + profileItems.slice(0, 5).join('；')
+        }
+      }
+
+      // If blocks are selected, query memories for those blocks
+      if (request.selectedBlocks && request.selectedBlocks.length > 0) {
+        const memoryRes = await memoryQuery({
+          blocks: request.selectedBlocks,
+          limit: 10,
+        })
+        if (memoryRes.episodes && memoryRes.episodes.length > 0) {
+          const episodesStr = memoryRes.episodes
+            .map(ep => `- ${ep.summary || ep.content.slice(0, 150)}${ep.block ? ` [${ep.block}]` : ''}`)
+            .join('\n')
+          memoryContext += (memoryContext ? '\n' : '') + episodesStr
+        }
+      } else {
+        // No blocks selected, carry recent 3 memories by default
+        const recentRes = await memoryQuery({
+          limit: 3,
+        })
+        if (recentRes.episodes && recentRes.episodes.length > 0) {
+          const episodesStr = recentRes.episodes
+            .map(ep => `- ${ep.summary || ep.content.slice(0, 150)}${ep.block ? ` [${ep.block}]` : ''}`)
+            .join('\n')
+          memoryContext += (memoryContext ? '\n' : '') + episodesStr
+        }
+      }
+    } catch (e) {
+      console.warn('[Madoka BG] Failed to load memory context:', e)
+    }
+
     // Build messages with context
     const messages = await handleChat(request.message, request.history || [], {
       pageContent: pageContent || undefined,
       searchContext: searchContext || undefined,
+      memoryContext: memoryContext || undefined,
+      requestMemoryTags: shouldRequestMemoryTags,
     })
 
     // Call API with streaming
@@ -591,6 +893,87 @@ async function handleSmartChatRequest(
           }
         : null,
     })
+
+    // Auto-save memory after conversation ends
+    if (shouldRequestMemoryTags) {
+      try {
+        // Extract XML comment format memory tag from fullResponse
+        const memoryMatch = fullResponse.match(/<!--MEMORY:([\s\S]*?)-->/)
+        if (memoryMatch) {
+          const memoryData = JSON.parse(memoryMatch[1])
+          const { summary, topics, block, subBlock, shortTitle, profile } = memoryData
+
+          // Generate conversation ID
+          const conversationId = sender.tab?.id?.toString() || 'sidepanel-' + Date.now()
+
+          // Extract user content from request
+          const userContent = request.message || ''
+          // Extract assistant content (remove memory tag for clean content)
+          const assistantContent = fullResponse.replace(/<!--MEMORY:[\s\S]*?-->/, '').trim()
+
+          // Save episode (always save when memory tag is present and has required fields)
+          if (summary && block && shortTitle) {
+            await memoryAddEpisode({
+              conversationId,
+              userContent,
+              assistantContent,
+              sourceUrl: sender.tab?.url,
+              pageTitle: sender.tab?.title,
+              tags: {
+                shouldPersist: true,
+                summary,
+                topics: topics || [],
+                memoryType: 'long',
+                block,
+                subBlock,
+                shortTitle,
+              },
+              profileUpdates: profile,
+            })
+
+            console.log('[Madoka BG] Memory saved for conversation:', conversationId)
+          }
+        }
+      } catch (e) {
+        // Silently handle JSON parse errors or other memory-related errors
+        console.log('[Madoka BG] Memory auto-save skipped:', (e as Error).message)
+      }
+    }
+
+    // Detect memory usage and adjust weights
+    if (shouldRequestMemoryTags && request.selectedBlocks && request.selectedBlocks.length > 0) {
+      try {
+        // Get memories that were carried in this conversation
+        const carriedMemoriesRes = await memoryQuery({
+          blocks: request.selectedBlocks,
+          limit: 10,
+        })
+        
+        if (carriedMemoriesRes.episodes && carriedMemoriesRes.episodes.length > 0) {
+          // Detect which memories were used in the response
+          const usageResult = detectMemoryUsage(fullResponse, carriedMemoriesRes.episodes)
+          console.log('[Madoka BG] Memory usage detection:', {
+            total: carriedMemoriesRes.episodes.length,
+            used: usageResult.usedMemories.length,
+            usageRate: usageResult.usageRate,
+          })
+          
+          // Update weights based on usage
+          for (const episode of carriedMemoriesRes.episodes) {
+            const wasUsed = usageResult.usedMemories.includes(episode.uid)
+            const weightAdjustment = calculateWeightAdjustment(episode, wasUsed)
+            
+            if (weightAdjustment !== 0) {
+              const newWeight = Math.max(0.1, Math.min(1.0, episode.weight + weightAdjustment))
+              await memoryUpdate(episode.uid, { weight: newWeight })
+              console.log(`[Madoka BG] Updated weight for ${episode.uid.slice(0, 8)}: ${episode.weight.toFixed(2)} -> ${newWeight.toFixed(2)} (${wasUsed ? 'used' : 'unused'})`)
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('[Madoka BG] Memory usage detection failed:', (e as Error).message)
+      }
+    }
   } catch (e) {
     console.error('[Madoka BG] Smart chat failed:', e)
     sendToUI({
@@ -1526,6 +1909,24 @@ chrome.runtime.onStartup.addListener(() => {
   console.log('[Madoka] Extension started')
   initializeExtension()
 })
+
+// Memory cleanup alarm (daily)
+if (chrome.alarms) {
+  chrome.alarms.create('memoryCleanup', { periodInMinutes: 24 * 60 })
+}
+
+if (chrome.alarms) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === 'memoryCleanup') {
+      memoryRunCleanup().catch((e) => console.warn('[Madoka] Memory cleanup alarm failed:', e))
+    }
+  })
+}
+
+// Startup: delay 5s then check quota and optionally pressure-cleanup
+setTimeout(() => {
+  memoryCheckQuotaAndCleanup().catch(() => {})
+}, 5000)
 
 // Also initialize immediately for development reload
 initializeExtension()

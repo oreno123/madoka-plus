@@ -95,9 +95,19 @@ export async function handleChat(
   options: {
     pageContent?: string
     searchContext?: SearchContext
+    requestMemoryTags?: boolean
+    memoryContext?: string
   } = {}
 ): Promise<ChatMessage[]> {
-  const messages: ChatMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }]
+  let systemContent = SYSTEM_PROMPT
+  if (options.requestMemoryTags) {
+    systemContent = systemContent + MEMORY_TAGS_INSTRUCTION
+  }
+  // Add memory context if provided
+  if (options.memoryContext) {
+    systemContent = systemContent + '\n\n[相关背景]\n' + options.memoryContext
+  }
+  const messages: ChatMessage[] = [{ role: 'system', content: systemContent }]
 
   // Add history messages
   history.forEach((msg) => {
@@ -111,6 +121,22 @@ export async function handleChat(
   return messages
 }
 
+const MEMORY_TAGS_INSTRUCTION = `
+
+【记忆与人物画像】请在回复正文结束后，在最后一行添加一个 HTML 注释格式的记忆标签（用户看不到这个注释）。格式如下：
+<!--MEMORY:{"summary": "本段对话一句话摘要", "topics": ["关键词"], "block": "记忆板块名", "subBlock": "子模块名（可选）", "shortTitle": "短标题20字以内", "profile": {"基本信息": {...}, "正在学什么": {...}, "正在做什么": {...}, "喜欢什么": {...}, "不喜欢什么": {...}, "喜欢的风格": {...}, "需求与偏好": {...}}}-->
+
+规则：
+- 必须使用 <!--MEMORY:...--> 格式，放在回复的最后一行
+- summary: 一句话概括本段对话核心内容
+- topics: 关键词数组，2-5个
+- block: 记忆板块名（必填，如：学习板块、工作板块、生活板块、职业发展板块等；若已有板块则用已有名，否则新建；全库板块总数不得超过 10 个）
+- subBlock: 子模块名（可选，如：数学、英语、编程）
+- shortTitle: 用于文件名的短标题，20字以内，必填
+- profile: 只填本段对话能推断出的用户信息，没有的不填
+- 禁止使用「未分类」「其他」「通用」等泛化分类
+- 这个注释对用户不可见，只用于系统记录`
+
 /**
  * Call Tongyi API (streaming)
  */
@@ -119,6 +145,10 @@ export async function callTongyiAPI(
   onChunk?: (chunk: string, content: string) => void
 ): Promise<string> {
   const config = await getConfig()
+
+  if (!config.apiKey) {
+    throw new Error('请先配置 API Key，在设置中填写您的通义千问 API Key')
+  }
 
   const response = await fetch(config.apiEndpoint, {
     method: 'POST',
@@ -180,6 +210,10 @@ export async function callTongyiAPI(
  */
 async function callTongyiAPISync(messages: ChatMessage[]): Promise<string> {
   const config = await getConfig()
+
+  if (!config.apiKey) {
+    throw new Error('请先配置 API Key，在设置中填写您的通义千问 API Key')
+  }
 
   const response = await fetch(config.apiEndpoint, {
     method: 'POST',
@@ -496,6 +530,10 @@ const PROMPT_OPTIMIZER_SYSTEM = [
  */
 export async function callTongyiAPIForOptimize(userInput: string, systemPrompt?: string): Promise<string> {
   const config = await getConfig()
+
+  if (!config.apiKey) {
+    throw new Error('请先配置 API Key，在设置中填写您的通义千问 API Key')
+  }
 
   const messages: ChatMessage[] = [
     { role: 'system', content: systemPrompt || PROMPT_OPTIMIZER_SYSTEM },

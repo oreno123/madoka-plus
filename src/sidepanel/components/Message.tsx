@@ -10,9 +10,10 @@ import { variants } from '../styles/animations'
 
 interface MessageProps {
   message: MessageType
+  toggleSidebar?: () => void
 }
 
-export function Message({ message }: MessageProps) {
+export function Message({ message, toggleSidebar }: MessageProps) {
   const { role, content, searchResults, githubItems, isStreaming } = message
 
   const isUser = role === 'user'
@@ -48,6 +49,7 @@ export function Message({ message }: MessageProps) {
       animate="animate"
       exit="exit"
       layout
+      onClick={() => toggleSidebar?.()}
     >
       {/* Search results sources */}
       {searchResults && searchResults.length > 0 && (
@@ -116,6 +118,7 @@ export function Message({ message }: MessageProps) {
           }
           ${isStreaming ? 'min-h-[2rem]' : ''}
         `}
+        onClick={(e) => e.stopPropagation()}
       >
         {renderContent()}
 

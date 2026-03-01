@@ -59,7 +59,7 @@ export interface AppConfig {
 
 // 默认配置
 export const DEFAULT_CONFIG: AppConfig = {
-  apiKey: 'sk-b8570d1d70dd4968afad113dc334a254',
+  apiKey: '',
   apiEndpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
   model: 'qwen-plus',
   searchEngine: 'bing',

@@ -13,46 +13,6 @@ import { getConfig } from './config'
 /** 语气词等用于生成变体 query 时剔除 */
 const FILLERS = /[的得地了着呢吗啊噢哦？?]/g
 
-// /**
-//  * 执行网络搜索（已弃用 - 使用 performSearchInRealTab 代替）
-//  * 该方法使用硬编码 headers，容易被搜索引擎识别为爬虫
-//  */
-// export async function performSearch(
-//   query: string,
-//   engine: SearchEngine = 'bing'
-// ): Promise<{ html: string; url: string; engine: SearchEngine }> {
-//   let searchUrl: string
-
-//   if (engine === 'google') {
-//     searchUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}&num=10`
-//   } else {
-//     searchUrl = `https://www.bing.com/search?q=${encodeURIComponent(query)}&count=10`
-//   }
-
-//   console.log('[Madoka BG] 搜索:', searchUrl)
-
-//   try {
-//     const response = await fetch(searchUrl, {
-//       headers: {
-//         Accept: 'text/html,application/xhtml+xml',
-//         'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-//         'User-Agent':
-//           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-//       },
-//     })
-
-//     if (!response.ok) {
-//       throw new Error(`搜索请求失败: ${response.status}`)
-//     }
-
-//     const html = await response.text()
-//     return { html, url: searchUrl, engine }
-//   } catch (e) {
-//     console.error('[Madoka BG] 搜索失败:', e)
-//     throw e
-//   }
-// }
-
 /**
  * 等待标签页加载完成
  */
@@ -344,33 +304,6 @@ export async function performSearchInRealTab(
   }
 }
 
-// /**
-//  * 获取网页内容（已弃用 - 使用 fetchPageInRealTab 代替）
-//  */
-// export async function fetchPage(url: string): Promise<string> {
-//   console.log('[Madoka BG] 获取页面:', url)
-
-//   try {
-//     const response = await fetch(url, {
-//       headers: {
-//         Accept: 'text/html,application/xhtml+xml',
-//         'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-//         'User-Agent':
-//           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-//       },
-//     })
-
-//     if (!response.ok) {
-//       throw new Error(`页面请求失败: ${response.status}`)
-//     }
-
-//     return await response.text()
-//   } catch (e) {
-//     console.error('[Madoka BG] 获取页面失败:', e)
-//     throw e
-//   }
-// }
-
 /**
  * 在真实标签页中获取网页内容（推荐方案）
  */
@@ -428,32 +361,6 @@ export async function fetchPageInRealTab(url: string): Promise<string> {
     throw e
   }
 }
-
-// /**
-//  * 在内容脚本中解析搜索结果（已弃用 - 现在在搜索页面内直接用 DOM 解析）
-//  */
-// async function parseSearchInContentScript(
-//   tabId: number,
-//   html: string,
-//   engine: SearchEngine
-// ): Promise<SearchResult[]> {
-//   try {
-//     const response = await chrome.tabs.sendMessage(tabId, {
-//       action: 'parseSearch',
-//       html,
-//       engine,
-//     })
-
-//     if (response && response.success) {
-//       console.log('[Madoka BG] 内容脚本解析成功:', response.results.length, '个结果')
-//       return response.results
-//     }
-//     return []
-//   } catch (e) {
-//     console.warn('[Madoka BG] 内容脚本解析失败:', (e as Error).message)
-//     return []
-//   }
-// }
 
 /**
  * 在内容脚本中读取 HTML 内容

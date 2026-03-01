@@ -13,10 +13,16 @@ import type {
  * 发送消息到 Background Service Worker
  */
 export async function sendToBackground<T = unknown>(
-  message: Record<string, unknown>
+  message: Record<string, unknown>,
+  timeoutMs = 10000
 ): Promise<T> {
   return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('Message timeout'))
+    }, timeoutMs)
+    
     chrome.runtime.sendMessage(message, (response) => {
+      clearTimeout(timer)
       if (chrome.runtime.lastError) {
         reject(new Error(chrome.runtime.lastError.message))
       } else {
