@@ -377,6 +377,68 @@ if (window.top !== window.self) {
   const MAX_TRANSLATE_LENGTH = 500
   const TRANSLATE_DEBOUNCE_MS = 150
 
+  // 翻译功能启用状态
+  let translationEnabled = true
+
+  // 显示状态提示
+  function showTranslationStatus(message: string): void {
+    const toast = document.createElement('div')
+    toast.textContent = message
+    toast.style.cssText = `
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: rgba(0, 0, 0, 0.8);
+      color: white;
+      padding: 12px 24px;
+      border-radius: 8px;
+      z-index: 999999;
+      font-size: 14px;
+      font-family: system-ui, -apple-system, sans-serif;
+      transition: opacity 0.3s ease;
+      pointer-events: none;
+    `
+    document.body.appendChild(toast)
+
+    setTimeout(() => {
+      toast.style.opacity = '0'
+      setTimeout(() => toast.remove(), 300)
+    }, 2000)
+  }
+
+  // 加载翻译启用状态
+  async function loadTranslationState(): Promise<void> {
+    try {
+      const result = await chrome.storage.local.get('translationEnabled')
+      if (result.translationEnabled !== undefined) {
+        translationEnabled = result.translationEnabled
+      }
+    } catch (e) {
+      console.log('[Madoka Content] 加载翻译状态失败:', e)
+    }
+  }
+
+  // 监听快捷键 Alt+T
+  function setupTranslationShortcut(): void {
+    document.addEventListener('keydown', (e: KeyboardEvent) => {
+      // Alt+T 切换翻译功能
+      if (e.altKey && e.key === 't') {
+        e.preventDefault() // 阻止默认行为
+        translationEnabled = !translationEnabled
+
+        // 保存状态
+        chrome.storage.local.set({ translationEnabled }).catch((err) => {
+          console.log('[Madoka Content] 保存翻译状态失败:', err)
+        })
+
+        // 显示状态提示
+        showTranslationStatus(translationEnabled ? '划词翻译已启用' : '划词翻译已禁用')
+
+        console.log('[Madoka Content] 划词翻译状态:', translationEnabled ? '启用' : '禁用')
+      }
+    })
+  }
+
   /**
    * 检查扩展上下文是否有效
    */
@@ -392,6 +454,9 @@ if (window.top !== window.self) {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
     document.addEventListener('mouseup', (e: MouseEvent) => {
+      // 如果翻译功能被禁用，直接返回
+      if (!translationEnabled) return
+
       if (e.button !== 0) return
       const target = e.target as Element
       if (target?.closest?.('#madoka-translation-popup') || target?.closest?.('#madoka-translation-overlay')) {
@@ -519,8 +584,14 @@ if (window.top !== window.self) {
     await waitForActionParser()
     console.log('[Madoka Content] ActionParser 模块已就绪')
 
+    // 加载翻译状态
+    await loadTranslationState()
+
+    // 设置快捷键监听
+    setupTranslationShortcut()
+
     setupSelectionTranslate()
-    console.log('[Madoka Content] 划词翻译已启用')
+    console.log('[Madoka Content] 划词翻译已启用，按 Alt+T 可切换')
   }
 
   if (document.readyState === 'loading') {
