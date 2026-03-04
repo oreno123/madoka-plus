@@ -1,6 +1,7 @@
 /**
  * Translation Popup - 划词翻译浮动弹窗
  * 选中文本后显示翻译结果，支持固定弹窗
+ * 支持三种主题：Light / Dark / Cyber
  */
 
 export interface TranslationPopupOptions {
@@ -11,6 +12,112 @@ export interface TranslationPopupOptions {
   isLoading?: boolean
 }
 
+type Theme = 'light' | 'dark' | 'cyber'
+
+interface ThemeStyles {
+  bg: string
+  headerGradient: string
+  textPrimary: string
+  textSecondary: string
+  textMuted: string
+  originalBg: string
+  originalBorder: string
+  originalLabelColor: string
+  translatedBg: string
+  translatedBorder: string
+  translatedLabelColor: string
+  buttonPrimary: string
+  buttonSecondary: string
+  buttonSecondaryText: string
+  buttonSecondaryBorder: string
+  borderColor: string
+  overlayBg: string
+  loadingSpinnerBorder: string
+  loadingSpinnerTop: string
+  errorBg: string
+  errorColor: string
+  errorBtnGradient: string
+  neonShadow?: string
+  neonBorder?: string
+}
+
+const THEME_STYLES: Record<Theme, ThemeStyles> = {
+  light: {
+    bg: '#ffffff',
+    headerGradient: 'linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
+    textPrimary: '#1a1a1a',
+    textSecondary: '#4b5563',
+    textMuted: '#9ca3af',
+    originalBg: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
+    originalBorder: '#e2e8f0',
+    originalLabelColor: '#64748b',
+    translatedBg: 'linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%)',
+    translatedBorder: '#c4b5fd',
+    translatedLabelColor: '#7c3aed',
+    buttonPrimary: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    buttonSecondary: '#fff',
+    buttonSecondaryText: '#7c3aed',
+    buttonSecondaryBorder: '#c4b5fd',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    overlayBg: 'rgba(0, 0, 0, 0.5)',
+    loadingSpinnerBorder: '#e5e7eb',
+    loadingSpinnerTop: '#667eea',
+    errorBg: 'linear-gradient(135deg, #fee2e2 0%, #fecaca 100%)',
+    errorColor: '#dc2626',
+    errorBtnGradient: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
+  },
+  dark: {
+    bg: '#1e1e1e',
+    headerGradient: 'linear-gradient(135deg, #3b82f6 0%, #4f46e5 50%, #6366f1 100%)',
+    textPrimary: '#e0e0e0',
+    textSecondary: '#a0a0a0',
+    textMuted: '#6b7280',
+    originalBg: 'linear-gradient(135deg, #2d2d2d 0%, #252526 100%)',
+    originalBorder: '#404040',
+    originalLabelColor: '#9ca3af',
+    translatedBg: 'linear-gradient(135deg, #1e3a5f 0%, #172554 100%)',
+    translatedBorder: '#1e40af',
+    translatedLabelColor: '#60a5fa',
+    buttonPrimary: 'linear-gradient(135deg, #3b82f6 0%, #4f46e5 100%)',
+    buttonSecondary: '#2d2d2d',
+    buttonSecondaryText: '#60a5fa',
+    buttonSecondaryBorder: '#3b82f6',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    overlayBg: 'rgba(0, 0, 0, 0.7)',
+    loadingSpinnerBorder: '#3c3c3c',
+    loadingSpinnerTop: '#3b82f6',
+    errorBg: 'linear-gradient(135deg, #450a0a 0%, #7f1d1d 100%)',
+    errorColor: '#f87171',
+    errorBtnGradient: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
+  },
+  cyber: {
+    bg: '#1A0B2E',
+    headerGradient: 'linear-gradient(135deg, #FF4D8D 0%, #FF2E63 50%, #00F0FF 100%)',
+    textPrimary: '#F0F0FF',
+    textSecondary: '#B8B8D0',
+    textMuted: '#8888A0',
+    originalBg: 'linear-gradient(135deg, #2D1B4E 0%, #3D2B5E 100%)',
+    originalBorder: 'rgba(255, 77, 141, 0.3)',
+    originalLabelColor: '#FF4D8D',
+    translatedBg: 'linear-gradient(135deg, #1A3A5F 0%, #0A2A4F 100%)',
+    translatedBorder: 'rgba(0, 240, 255, 0.3)',
+    translatedLabelColor: '#00F0FF',
+    buttonPrimary: 'linear-gradient(135deg, #FF4D8D 0%, #FF2E63 100%)',
+    buttonSecondary: 'transparent',
+    buttonSecondaryText: '#00F0FF',
+    buttonSecondaryBorder: '#00F0FF',
+    borderColor: 'rgba(0, 240, 255, 0.2)',
+    overlayBg: 'rgba(26, 11, 46, 0.85)',
+    loadingSpinnerBorder: 'rgba(255, 77, 141, 0.3)',
+    loadingSpinnerTop: '#FF4D8D',
+    errorBg: 'linear-gradient(135deg, #450a15 0%, #7f1d30 100%)',
+    errorColor: '#FF4D6D',
+    errorBtnGradient: 'linear-gradient(135deg, #FF4D6D 0%, #FF2E4F 100%)',
+    neonShadow: '0 0 30px rgba(255, 77, 141, 0.4), 0 0 60px rgba(0, 240, 255, 0.2)',
+    neonBorder: '1px solid rgba(0, 240, 255, 0.3)',
+  },
+}
+
 export class TranslationPopup {
   private popup: HTMLElement | null = null
   private overlay: HTMLElement | null = null
@@ -18,18 +125,39 @@ export class TranslationPopup {
   private isPinned = false
   private isDragging = false
   private dragOffset = { x: 0, y: 0 }
+  private currentTheme: Theme = 'light'
 
-  // 拖动事件处理函数（用于清理）
   private startDragHandler: ((e: Event) => void) | null = null
   private doDragHandler: ((e: Event) => void) | null = null
   private stopDragHandler: (() => void) | null = null
 
-  // 标记刚刚结束拖动，用于防止触发翻译
   public justFinishedDragging = false
 
-  /**
-   * 显示翻译弹窗
-   */
+  constructor() {
+    this.loadTheme()
+    chrome.storage.onChanged.addListener((changes) => {
+      if (changes.theme) {
+        this.currentTheme = changes.theme.newValue as Theme
+        if (this.isOpen) {
+          this.updatePopupTheme()
+        }
+      }
+    })
+  }
+
+  private async loadTheme(): Promise<void> {
+    try {
+      const result = await chrome.storage.local.get('theme')
+      this.currentTheme = (result.theme as Theme) || 'light'
+    } catch {
+      this.currentTheme = 'light'
+    }
+  }
+
+  private getThemeStyles(): ThemeStyles {
+    return THEME_STYLES[this.currentTheme]
+  }
+
   show(options: TranslationPopupOptions): void {
     if (this.isOpen) {
       this.close()
@@ -37,8 +165,8 @@ export class TranslationPopup {
 
     this.isOpen = true
     this.isPinned = false
+    const styles = this.getThemeStyles()
 
-    // 创建遮罩层
     this.overlay = document.createElement('div')
     this.overlay.id = 'madoka-translation-overlay'
     Object.assign(this.overlay.style, {
@@ -47,44 +175,68 @@ export class TranslationPopup {
       left: '0',
       width: '100%',
       height: '100%',
-      backgroundColor: 'rgba(0, 0, 0, 0.5)',
+      backgroundColor: styles.overlayBg,
       zIndex: '2147483646',
       opacity: '0',
       transition: 'opacity 0.3s ease',
     })
 
-    // 创建弹窗
     this.popup = document.createElement('div')
     this.popup.id = 'madoka-translation-popup'
+    this.popup.setAttribute('data-theme', this.currentTheme)
     this.applyPopupPosition(options.rect)
 
-    Object.assign(this.popup.style, {
+    const popupStyles: Record<string, string> = {
       width: '400px',
       maxWidth: '90vw',
       maxHeight: '80vh',
-      backgroundColor: '#ffffff',
+      backgroundColor: styles.bg,
       borderRadius: '16px',
-      boxShadow: '0 25px 80px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.2)',
+      boxShadow: styles.neonShadow || '0 25px 80px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.2)',
       zIndex: '2147483647',
       opacity: '0',
       transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       display: 'flex',
       flexDirection: 'column',
       overflow: 'hidden',
-      border: '1px solid rgba(255, 255, 255, 0.2)',
-    })
+      border: styles.neonBorder || styles.borderColor,
+    }
+    Object.assign(this.popup.style, popupStyles)
 
     const originalPreview = this.escapeHtml(
       options.originalText.length > 60 ? options.originalText.substring(0, 60) + '...' : options.originalText
     )
 
-    this.popup.innerHTML = `
+    this.popup.innerHTML = this.generatePopupHTML(styles, originalPreview)
+    this.addDynamicStyles()
+
+    document.body.appendChild(this.overlay)
+    document.body.appendChild(this.popup)
+
+    this.bindEvents()
+    this.bindDragEvents()
+    document.addEventListener('keydown', this.handleKeyDown)
+
+    requestAnimationFrame(() => {
+      if (this.overlay) {
+        this.overlay.style.opacity = '1'
+      }
+      if (this.popup) {
+        this.popup.style.opacity = '1'
+      }
+    })
+
+    this.updateContent(options)
+  }
+
+  private generatePopupHTML(styles: ThemeStyles, originalPreview: string): string {
+    return `
       <div id="madoka-translation-header" style="
         display: flex;
         align-items: center;
         justify-content: space-between;
         padding: 14px 18px;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+        background: ${styles.headerGradient};
         color: white;
         cursor: move;
         user-select: none;
@@ -145,7 +297,7 @@ export class TranslationPopup {
         padding: 16px;
         font-size: 14px;
         line-height: 1.6;
-        color: #374151;
+        color: ${styles.textPrimary};
         max-height: 60vh;
         overflow-y: auto;
       ">
@@ -157,16 +309,12 @@ export class TranslationPopup {
           padding: 40px 24px;
           gap: 16px;
         ">
-          <div style="
-            position: relative;
-            width: 48px;
-            height: 48px;
-          ">
+          <div style="position: relative; width: 48px; height: 48px;">
             <div style="
               position: absolute;
               width: 100%;
               height: 100%;
-              border: 3px solid #e5e7eb;
+              border: 3px solid ${styles.loadingSpinnerBorder};
               border-radius: 50%;
             "></div>
             <div style="
@@ -174,7 +322,7 @@ export class TranslationPopup {
               width: 100%;
               height: 100%;
               border: 3px solid transparent;
-              border-top-color: #667eea;
+              border-top-color: ${styles.loadingSpinnerTop};
               border-radius: 50%;
               animation: madoka-translation-spin 0.8s linear infinite;
             "></div>
@@ -186,68 +334,66 @@ export class TranslationPopup {
               font-size: 20px;
             ">✨</div>
           </div>
-          <div style="color: #6b7280; font-size: 14px; font-weight: 500;">正在翻译中...</div>
-          <div style="color: #9ca3af; font-size: 12px;">请稍候片刻</div>
+          <div style="color: ${styles.textSecondary}; font-size: 14px; font-weight: 500;">正在翻译中...</div>
+          <div style="color: ${styles.textMuted}; font-size: 12px;">请稍候片刻</div>
         </div>
         
         <div id="madoka-translation-result" style="display: none;">
-          <!-- 原文区域 -->
           <div style="
             margin-bottom: 16px;
             padding: 14px;
-            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            background: ${styles.originalBg};
             border-radius: 12px;
-            border: 1px solid #e2e8f0;
+            border: 1px solid ${styles.originalBorder};
             position: relative;
           ">
             <div style="
               position: absolute;
               top: -8px;
               left: 12px;
-              background: #fff;
+              background: ${styles.bg};
               padding: 2px 8px;
               font-size: 11px;
-              color: #64748b;
+              color: ${styles.originalLabelColor};
               font-weight: 600;
               border-radius: 4px;
-              border: 1px solid #e2e8f0;
+              border: 1px solid ${styles.originalBorder};
             ">原文</div>
             <div style="
               font-size: 13px;
-              color: #475569;
+              color: ${styles.textSecondary};
               line-height: 1.7;
               margin-top: 4px;
               font-style: italic;
             ">
-              <span style="color: #94a3b8; font-size: 16px; margin-right: 4px;">"</span>
+              <span style="color: ${styles.textMuted}; font-size: 16px; margin-right: 4px;">"</span>
               <span id="madoka-translation-original"></span>
-              <span style="color: #94a3b8; font-size: 16px; margin-left: 4px;">"</span>
+              <span style="color: ${styles.textMuted}; font-size: 16px; margin-left: 4px;">"</span>
             </div>
           </div>
 
-          <!-- 译文区域 -->
           <div style="
             padding: 16px;
-            background: linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%);
+            background: ${styles.translatedBg};
             border-radius: 12px;
-            border: 1px solid #c4b5fd;
+            border: 1px solid ${styles.translatedBorder};
             position: relative;
           ">
             <div style="
               position: absolute;
               top: -8px;
               left: 12px;
-              background: #fff;
+              background: ${styles.bg};
               padding: 2px 8px;
               font-size: 11px;
-              color: #7c3aed;
+              color: ${styles.translatedLabelColor};
               font-weight: 600;
               border-radius: 4px;
-              border: 1px solid #c4b5fd;
+              border: 1px solid ${styles.translatedBorder};
             ">译文</div>
             <div id="madoka-translation-text" style="
               font-size: 15px;
-              color: #1e293b;
+              color: ${styles.textPrimary};
               line-height: 1.8;
               font-weight: 500;
               margin-top: 4px;
@@ -259,7 +405,7 @@ export class TranslationPopup {
                 align-items: center;
                 gap: 6px;
                 padding: 8px 14px;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                background: ${styles.buttonPrimary};
                 border: none;
                 border-radius: 8px;
                 font-size: 13px;
@@ -277,11 +423,11 @@ export class TranslationPopup {
                 align-items: center;
                 gap: 6px;
                 padding: 8px 14px;
-                background: #fff;
-                border: 1px solid #c4b5fd;
+                background: ${styles.buttonSecondary};
+                border: 1px solid ${styles.buttonSecondaryBorder};
                 border-radius: 8px;
                 font-size: 13px;
-                color: #7c3aed;
+                color: ${styles.buttonSecondaryText};
                 cursor: pointer;
                 transition: all 0.2s ease;
                 font-weight: 500;
@@ -302,7 +448,7 @@ export class TranslationPopup {
             width: 56px;
             height: 56px;
             margin: 0 auto 16px;
-            background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+            background: ${styles.errorBg};
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -312,18 +458,18 @@ export class TranslationPopup {
           <div style="
             font-size: 15px;
             font-weight: 600;
-            color: #dc2626;
+            color: ${styles.errorColor};
             margin-bottom: 8px;
           ">翻译出错了</div>
           <div id="madoka-translation-error-text" style="
             font-size: 13px;
-            color: #7f1d1d;
+            color: ${styles.textSecondary};
             margin-bottom: 16px;
             line-height: 1.6;
           "></div>
           <button id="madoka-translation-retry" style="
             padding: 10px 20px;
-            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+            background: ${styles.errorBtnGradient};
             color: white;
             border: none;
             border-radius: 8px;
@@ -337,9 +483,11 @@ export class TranslationPopup {
         </div>
       </div>
     `
+  }
 
-    // 添加动画样式
+  private addDynamicStyles(): void {
     const style = document.createElement('style')
+    style.id = 'madoka-translation-dynamic-styles'
     style.textContent = `
       @keyframes madoka-translation-spin {
         to { transform: rotate(360deg); }
@@ -350,61 +498,73 @@ export class TranslationPopup {
       #madoka-translation-pin:hover {
         background-color: rgba(255, 255, 255, 0.2) !important;
       }
+      ${this.currentTheme === 'cyber' ? `
+        #madoka-translation-ask-ai:hover {
+          box-shadow: 0 0 20px rgba(255, 77, 141, 0.6) !important;
+          transform: translateY(-1px);
+        }
+        #madoka-translation-copy:hover {
+          box-shadow: 0 0 15px rgba(0, 240, 255, 0.4) !important;
+          background: rgba(0, 240, 255, 0.1) !important;
+        }
+        #madoka-translation-retry:hover {
+          box-shadow: 0 0 15px rgba(255, 77, 109, 0.5) !important;
+        }
+      ` : ''}
     `
-    this.popup.appendChild(style)
+    this.popup?.appendChild(style)
+  }
 
-    // 添加到页面
-    document.body.appendChild(this.overlay)
-    document.body.appendChild(this.popup)
-
-    // 绑定关闭事件
-    const closeBtn = this.popup.querySelector('#madoka-translation-close')
+  private bindEvents(): void {
+    const closeBtn = this.popup?.querySelector('#madoka-translation-close')
     closeBtn?.addEventListener('click', () => this.close())
 
-    const pinBtn = this.popup.querySelector('#madoka-translation-pin')
+    const pinBtn = this.popup?.querySelector('#madoka-translation-pin')
     pinBtn?.addEventListener('click', () => this.togglePin())
 
-    // 绑定复制事件
-    const copyBtn = this.popup.querySelector('#madoka-translation-copy')
+    const copyBtn = this.popup?.querySelector('#madoka-translation-copy')
     copyBtn?.addEventListener('click', () => this.copyTranslation())
 
-    // 绑定问 AI 事件
-    const askAiBtn = this.popup.querySelector('#madoka-translation-ask-ai')
+    const askAiBtn = this.popup?.querySelector('#madoka-translation-ask-ai')
     askAiBtn?.addEventListener('click', () => this.askAI())
 
-    // 绑定重试事件
-    const retryBtn = this.popup.querySelector('#madoka-translation-retry')
+    const retryBtn = this.popup?.querySelector('#madoka-translation-retry')
     retryBtn?.addEventListener('click', () => this.retryTranslation())
 
-    this.overlay.addEventListener('click', () => {
+    this.overlay?.addEventListener('click', () => {
       if (!this.isPinned) {
         this.close()
       }
     })
-
-    // 绑定拖动事件
-    this.bindDragEvents()
-
-    // 绑定 ESC 键关闭
-    document.addEventListener('keydown', this.handleKeyDown)
-
-    // 触发动画
-    requestAnimationFrame(() => {
-      if (this.overlay) {
-        this.overlay.style.opacity = '1'
-      }
-      if (this.popup) {
-        this.popup.style.opacity = '1'
-      }
-    })
-
-    // 更新内容
-    this.updateContent(options)
   }
 
-  /**
-   * 根据选区位置设置弹窗位置
-   */
+  private updatePopupTheme(): void {
+    if (!this.popup) return
+    
+    const styles = this.getThemeStyles()
+    this.popup.setAttribute('data-theme', this.currentTheme)
+    
+    this.popup.style.backgroundColor = styles.bg
+    this.popup.style.boxShadow = styles.neonShadow || '0 25px 80px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.2)'
+    this.popup.style.border = styles.neonBorder || styles.borderColor
+
+    const header = this.popup.querySelector('#madoka-translation-header') as HTMLElement
+    if (header) {
+      header.style.background = styles.headerGradient
+    }
+
+    const content = this.popup.querySelector('#madoka-translation-content') as HTMLElement
+    if (content) {
+      content.style.color = styles.textPrimary
+    }
+
+    const dynamicStyles = this.popup.querySelector('#madoka-translation-dynamic-styles')
+    if (dynamicStyles) {
+      dynamicStyles.remove()
+    }
+    this.addDynamicStyles()
+  }
+
   private applyPopupPosition(rect?: DOMRect): void {
     if (!this.popup) return
 
@@ -416,7 +576,6 @@ export class TranslationPopup {
       const viewportHeight = window.innerHeight
       const viewportWidth = window.innerWidth
 
-      // 优先显示在选区下方
       let top: number
       let left = rect.left + (rect.width - popupWidth) / 2
 
@@ -436,7 +595,6 @@ export class TranslationPopup {
         left: `${left}px`,
       })
     } else {
-      // 居中显示
       Object.assign(this.popup.style, {
         position: 'fixed',
         top: '50%',
@@ -446,9 +604,6 @@ export class TranslationPopup {
     }
   }
 
-  /**
-   * 更新弹窗内容
-   */
   updateContent(options: TranslationPopupOptions): void {
     if (!this.popup) return
 
@@ -463,7 +618,7 @@ export class TranslationPopup {
     } else if (options.error) {
       loadingEl?.setAttribute('style', 'display: none;')
       resultEl?.setAttribute('style', 'display: none;')
-      errorEl?.setAttribute('style', 'display: block; padding: 16px; text-align: center; color: #dc2626;')
+      errorEl?.setAttribute('style', 'display: block; padding: 16px; text-align: center;')
       const errorTextEl = this.popup.querySelector('#madoka-translation-error-text')
       if (errorTextEl) errorTextEl.textContent = options.error
     } else if (options.translatedText !== undefined) {
@@ -477,9 +632,6 @@ export class TranslationPopup {
     }
   }
 
-  /**
-   * 切换固定状态
-   */
   private togglePin(): void {
     this.isPinned = !this.isPinned
     const pinBtn = this.popup?.querySelector('#madoka-translation-pin')
@@ -489,9 +641,6 @@ export class TranslationPopup {
     }
   }
 
-  /**
-   * 复制译文
-   */
   private copyTranslation(): void {
     const textEl = this.popup?.querySelector('#madoka-translation-text')
     const copyTextEl = this.popup?.querySelector('#madoka-translation-copy-text')
@@ -511,9 +660,6 @@ export class TranslationPopup {
     })
   }
 
-  /**
-   * 问 AI - 将原文发送到侧边栏
-   */
   private askAI(): void {
     const originalEl = this.popup?.querySelector('#madoka-translation-original')
     const askAiTextEl = this.popup?.querySelector('#madoka-translation-ask-ai-text')
@@ -522,10 +668,8 @@ export class TranslationPopup {
     const originalText = originalEl.textContent || ''
     if (!originalText.trim()) return
 
-    // 显示发送中状态
     askAiTextEl.textContent = '发送中...'
 
-    // 发送消息到 background
     try {
       chrome.runtime.sendMessage(
         { action: 'askAI', text: originalText },
@@ -561,11 +705,7 @@ export class TranslationPopup {
     }
   }
 
-  /**
-   * 重试翻译
-   */
   private retryTranslation(): void {
-    // 触发一个自定义事件，让 content/index.ts 处理重试
     const event = new CustomEvent('madoka-translation-retry', {
       bubbles: true,
       cancelable: true,
@@ -573,9 +713,6 @@ export class TranslationPopup {
     this.popup?.dispatchEvent(event)
   }
 
-  /**
-   * 关闭弹窗
-   */
   close(): void {
     if (!this.isOpen) return
 
@@ -585,7 +722,6 @@ export class TranslationPopup {
     this.overlay = null
     this.popup = null
 
-    // 清理事件监听器
     document.removeEventListener('keydown', this.handleKeyDown)
     this.cleanupDragEvents()
 
@@ -609,16 +745,12 @@ export class TranslationPopup {
     }
   }
 
-  /**
-   * 绑定拖动事件
-   */
   private bindDragEvents(): void {
     if (!this.popup) return
 
     const header = this.popup.querySelector('#madoka-translation-header')
     if (!header) return
 
-    // 先清理旧的事件监听器
     this.cleanupDragEvents()
 
     this.startDragHandler = (e: Event) => {
@@ -630,12 +762,10 @@ export class TranslationPopup {
       const clientX = touchEvent.touches ? touchEvent.touches[0].clientX : mouseEvent.clientX
       const clientY = touchEvent.touches ? touchEvent.touches[0].clientY : mouseEvent.clientY
 
-      // 获取当前弹窗位置
       const rect = this.popup.getBoundingClientRect()
       this.dragOffset.x = clientX - rect.left
       this.dragOffset.y = clientY - rect.top
 
-      // 防止文本选中
       e.preventDefault()
     }
 
@@ -647,11 +777,9 @@ export class TranslationPopup {
       const clientX = touchEvent.touches ? touchEvent.touches[0].clientX : mouseEvent.clientX
       const clientY = touchEvent.touches ? touchEvent.touches[0].clientY : mouseEvent.clientY
 
-      // 计算新位置
       let newLeft = clientX - this.dragOffset.x
       let newTop = clientY - this.dragOffset.y
 
-      // 限制在视口内
       const popupRect = this.popup.getBoundingClientRect()
       const viewportWidth = window.innerWidth
       const viewportHeight = window.innerHeight
@@ -668,27 +796,21 @@ export class TranslationPopup {
 
     this.stopDragHandler = () => {
       this.isDragging = false
-      // 标记刚刚结束拖动，防止触发翻译
       this.justFinishedDragging = true
       setTimeout(() => {
         this.justFinishedDragging = false
       }, 100)
     }
 
-    // 鼠标事件
     header.addEventListener('mousedown', this.startDragHandler)
     document.addEventListener('mousemove', this.doDragHandler)
     document.addEventListener('mouseup', this.stopDragHandler)
 
-    // 触摸事件（移动端支持）
     header.addEventListener('touchstart', this.startDragHandler, { passive: false })
     document.addEventListener('touchmove', this.doDragHandler, { passive: false })
     document.addEventListener('touchend', this.stopDragHandler)
   }
 
-  /**
-   * 清理拖动事件监听器
-   */
   private cleanupDragEvents(): void {
     if (!this.startDragHandler || !this.doDragHandler || !this.stopDragHandler) return
 

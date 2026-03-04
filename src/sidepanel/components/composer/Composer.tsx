@@ -323,7 +323,7 @@ export function Composer() {
         )}
       </AnimatePresence>
 
-      <div className={`composer-card ${isFocused ? 'focused' : ''} ${pickerOpen ? 'picker-open' : ''}`}>
+      <div className={`composer-card composer-glass ${isFocused ? 'focused' : ''} ${pickerOpen ? 'picker-open' : ''}`}>
         {/* Block Selector - 记忆板块选择 */}
         <div className="px-3 py-2 border-b border-[var(--border-primary)]">
           <BlockSelector

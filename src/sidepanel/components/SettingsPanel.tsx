@@ -9,7 +9,7 @@ import { useChatContext } from '../context/ChatContext'
 import { useSettings } from '../hooks/useSettings'
 import { variants } from '../styles/animations'
 import { MODEL_OPTIONS, MAX_RESULTS_OPTIONS } from '../../shared/constants'
-import { ThemeToggleSwitch } from './common/ThemeToggle'
+import { ThemeSelector } from './common/ThemeToggle'
 import { sendToBackground } from '../../shared/messaging'
 import type { MemorySettings, ObsidianSettings, Episode } from '../../shared/memory-types'
 import { DEFAULT_MEMORY_SETTINGS } from '../../shared/memory-types'
@@ -197,12 +197,10 @@ export function SettingsPanel() {
             Appearance
           </h3>
           
-          <div className="flex items-center justify-between p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)]">
-            <div>
-              <div className="text-sm text-[var(--text-primary)]">Dark Mode</div>
-              <div className="text-xs text-[var(--text-muted)]">Switch between light and dark theme</div>
-            </div>
-            <ThemeToggleSwitch />
+          <div className="p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)]">
+            <div className="text-sm text-[var(--text-primary)] mb-2">Theme</div>
+            <div className="text-xs text-[var(--text-muted)] mb-3">Choose your preferred color theme</div>
+            <ThemeSelector />
           </div>
         </section>
 

@@ -1,62 +1,140 @@
 /**
  * ThemeToggle Component
- * Toggle button for dark/light theme
+ * Toggle button for light/dark/cyber theme
  */
 
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import { useChatContext } from '../../context/ChatContext'
+import type { Theme } from '../../styles/theme'
+import { THEME_NAMES } from '../../styles/theme'
+
+const THEME_ICONS: Record<Theme, JSX.Element> = {
+  light: (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+    </svg>
+  ),
+  dark: (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+    </svg>
+  ),
+  cyber: (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+    </svg>
+  ),
+}
+
+const THEME_COLORS: Record<Theme, string> = {
+  light: 'text-yellow-500',
+  dark: 'text-blue-400',
+  cyber: 'text-pink-400',
+}
 
 export function ThemeToggle() {
   const { state, setTheme } = useChatContext()
-  const isDark = state.theme === 'dark'
+  const currentTheme = state.theme
+
+  const cycleTheme = () => {
+    const themes: Theme[] = ['light', 'dark', 'cyber']
+    const currentIndex = themes.indexOf(currentTheme)
+    const nextIndex = (currentIndex + 1) % themes.length
+    setTheme(themes[nextIndex])
+  }
 
   return (
     <button
-      onClick={() => setTheme(isDark ? 'light' : 'dark')}
+      onClick={cycleTheme}
       className="relative p-1.5 rounded-md hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
-      title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={`当前: ${THEME_NAMES[currentTheme]} (点击切换)`}
     >
-      <motion.div
-        initial={false}
-        animate={{ rotate: isDark ? 180 : 0 }}
-        transition={{ duration: 0.3, ease: 'easeInOut' }}
-      >
-        {isDark ? (
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-          </svg>
-        ) : (
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-          </svg>
-        )}
-      </motion.div>
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={currentTheme}
+          initial={{ rotate: -90, opacity: 0 }}
+          animate={{ rotate: 0, opacity: 1 }}
+          exit={{ rotate: 90, opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className={THEME_COLORS[currentTheme]}
+        >
+          {THEME_ICONS[currentTheme]}
+        </motion.div>
+      </AnimatePresence>
     </button>
   )
 }
 
 /**
- * ThemeToggleSwitch - Alternative switch-style toggle
+ * ThemeToggleSwitch - Alternative switch-style toggle with 3 themes
  */
 export function ThemeToggleSwitch() {
   const { state, setTheme } = useChatContext()
-  const isDark = state.theme === 'dark'
+  const currentTheme = state.theme
+
+  const themes: Theme[] = ['light', 'dark', 'cyber']
 
   return (
-    <button
-      onClick={() => setTheme(isDark ? 'light' : 'dark')}
-      className={`
-        relative w-10 h-5 rounded-full transition-colors
-        ${isDark ? 'bg-[var(--accent-primary)]' : 'bg-[var(--bg-tertiary)] border border-[var(--border-primary)]'}
-      `}
-      title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-    >
-      <motion.div
-        className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm"
-        initial={false}
-        animate={{ left: isDark ? '22px' : '2px' }}
-        transition={{ duration: 0.2, ease: 'easeOut' }}
-      />
-    </button>
+    <div className="flex items-center gap-1 p-0.5 rounded-full bg-[var(--bg-tertiary)] border border-[var(--border-primary)]">
+      {themes.map((theme) => (
+        <button
+          key={theme}
+          onClick={() => setTheme(theme)}
+          className={`
+            relative w-7 h-7 rounded-full flex items-center justify-center transition-all
+            ${currentTheme === theme 
+              ? 'bg-[var(--accent-primary)] text-white shadow-neon-pink' 
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+            }
+          `}
+          title={THEME_NAMES[theme]}
+        >
+          {THEME_ICONS[theme]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * ThemeSelector - Dropdown theme selector
+ */
+export function ThemeSelector() {
+  const { state, setTheme } = useChatContext()
+  const currentTheme = state.theme
+  const themes: Theme[] = ['light', 'dark', 'cyber']
+
+  return (
+    <div className="flex flex-col gap-1">
+      {themes.map((theme) => (
+        <button
+          key={theme}
+          onClick={() => setTheme(theme)}
+          className={`
+            flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all
+            ${currentTheme === theme 
+              ? 'bg-[var(--accent-primary)] text-white' 
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+            }
+          `}
+        >
+          <span className={currentTheme === theme ? '' : THEME_COLORS[theme]}>
+            {THEME_ICONS[theme]}
+          </span>
+          <span>{THEME_NAMES[theme]}</span>
+          {currentTheme === theme && (
+            <motion.div
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              className="ml-auto"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            </motion.div>
+          )}
+        </button>
+      ))}
+    </div>
   )
 }

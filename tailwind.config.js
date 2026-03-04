@@ -26,6 +26,17 @@ export default {
           'warning': 'var(--accent-warning)',
           'danger': 'var(--accent-danger)',
         },
+        // Cyber-Kawaii theme colors
+        'cyber': {
+          'bg': '#1A0B2E',
+          'card': '#2D1B4E',
+          'primary': '#FF4D8D',
+          'accent': '#00F0FF',
+          'text': '#F0F0FF',
+          'gold': '#FFD93D',
+          'success': '#00FF88',
+          'danger': '#FF4D6D',
+        },
         // Legacy colors for backward compatibility
         'madoka': {
           'bg': '#fafafa',
@@ -107,6 +118,11 @@ export default {
         'madoka-sm': '0 2px 8px rgba(0, 0, 0, 0.04)',
         'madoka': '0 4px 16px rgba(0, 0, 0, 0.08)',
         'madoka-lg': '0 8px 28px rgba(0, 0, 0, 0.12)',
+        // Cyber neon shadows
+        'neon-pink': '0 0 15px rgba(255, 77, 141, 0.6), 0 0 30px rgba(255, 77, 141, 0.3)',
+        'neon-cyan': '0 0 15px rgba(0, 240, 255, 0.6), 0 0 30px rgba(0, 240, 255, 0.3)',
+        'neon-gold': '0 0 15px rgba(255, 217, 61, 0.6), 0 0 30px rgba(255, 217, 61, 0.3)',
+        'glass': '0 8px 32px 0 rgba(0, 0, 0, 0.37)',
       },
       transitionDuration: {
         '250': '250ms',

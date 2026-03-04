@@ -48,6 +48,7 @@ import {
   memorySaveObsidianSettings,
 } from './memoryWorker'
 import { detectMemoryUsage, calculateWeightAdjustment } from './memoryUsageDetector'
+import { analyzeContentForMemory } from './memoryContentAnalyzer'
 
 /**
  * Get the current active tab
@@ -911,8 +912,25 @@ async function handleSmartChatRequest(
           // Extract assistant content (remove memory tag for clean content)
           const assistantContent = fullResponse.replace(/<!--MEMORY:[\s\S]*?-->/, '').trim()
 
-          // Save episode (always save when memory tag is present and has required fields)
-          if (summary && block && shortTitle) {
+          // Check if content is worth remembering before saving
+          const contentAnalysis = analyzeContentForMemory(userContent, assistantContent)
+          
+          // Output detailed scoring information
+          console.log('[Madoka BG] ========== Memory Content Analysis ==========')
+          console.log('[Madoka BG] Total Score:', contentAnalysis.totalScore)
+          console.log('[Madoka BG] Threshold:', contentAnalysis.threshold)
+          console.log('[Madoka BG] Is Worth Remembering:', contentAnalysis.isWorthRemembering)
+          console.log('[Madoka BG] Scoring Breakdown:')
+          contentAnalysis.breakdown.forEach(dim => {
+            if (dim.score > 0) {
+              console.log(`  - ${dim.name}: ${dim.score} × ${dim.weight} = ${dim.weightedScore}`)
+              dim.reasons.forEach(reason => console.log(`    * ${reason}`))
+            }
+          })
+          console.log('[Madoka BG] ==========================================')
+          
+          // Save episode only when content is worth remembering and has required fields
+          if (contentAnalysis.isWorthRemembering && summary && block && shortTitle) {
             await memoryAddEpisode({
               conversationId,
               userContent,
@@ -931,7 +949,11 @@ async function handleSmartChatRequest(
               profileUpdates: profile,
             })
 
-            console.log('[Madoka BG] Memory saved for conversation:', conversationId)
+            console.log('[Madoka BG] ✅ Memory saved for conversation:', conversationId)
+          } else if (!contentAnalysis.isWorthRemembering) {
+            console.log('[Madoka BG] ❌ Memory save skipped: content not worth remembering (score:', contentAnalysis.totalScore, '<', contentAnalysis.threshold, ')')
+          } else {
+            console.log('[Madoka BG] ❌ Memory save skipped: missing required fields (summary/block/shortTitle)')
           }
         }
       } catch (e) {
