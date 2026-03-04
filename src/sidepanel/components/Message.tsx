@@ -11,10 +11,9 @@ import { variants } from '../styles/animations'
 
 interface MessageProps {
   message: MessageType
-  toggleSidebar?: () => void
 }
 
-export function Message({ message, toggleSidebar }: MessageProps) {
+export function Message({ message }: MessageProps) {
   const { role, content, searchResults, githubItems, isStreaming } = message
 
   const isUser = role === 'user'
@@ -50,7 +49,6 @@ export function Message({ message, toggleSidebar }: MessageProps) {
       animate="animate"
       exit="exit"
       layout
-      onClick={() => toggleSidebar?.()}
     >
       {/* Search results sources */}
       {searchResults && searchResults.length > 0 && (

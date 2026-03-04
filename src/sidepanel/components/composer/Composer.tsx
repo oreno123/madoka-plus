@@ -6,20 +6,19 @@
 
 import { useState, useRef, useEffect, useCallback, KeyboardEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useChatContext, type AppMode } from '../../context/ChatContext'
+import { useChatContext } from '../../context/ChatContext'
 import { useChat } from '../../hooks/useChat'
 import { usePromptTemplates } from '../../hooks/usePromptTemplates'
 import { ContextPicker } from './ContextPicker'
 import { AttachedContextBar } from './AttachedContextBar'
 import { PromptTemplateManager } from './PromptTemplateManager'
 import { BlockSelector } from '../BlockSelector'
+import { ConversationSelector } from '../ConversationSelector'
 import { sendToBackground } from '../../../shared/messaging'
 import type { AnyContextRef } from '../../../shared/context-types'
 
 export function Composer() {
   const {
-    mode,
-    setMode,
     attachedContext,
     addContextRef,
     removeContextRef,
@@ -27,6 +26,8 @@ export function Composer() {
     resolveContextRef,
     activeConversation,
     dispatch,
+    createNewConversation,
+    setView,
   } = useChatContext()
   
   const { sendMessage, isResponding, searchStatus } = useChat()
@@ -48,20 +49,20 @@ export function Composer() {
   const [pickerQuery, setPickerQuery] = useState('')
   const [atPosition, setAtPosition] = useState<number | null>(null)
   const [isFocused, setIsFocused] = useState(false)
-  const [modeSwitcherOpen, setModeSwitcherOpen] = useState(false)
   const [isOptimizing, setIsOptimizing] = useState(false)
   const [templateSelectorOpen, setTemplateSelectorOpen] = useState(false)
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false)
+  const [conversationSelectorOpen, setConversationSelectorOpen] = useState(false)
   
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const composerRef = useRef<HTMLDivElement>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
-  const modeSwitcherRef = useRef<HTMLDivElement>(null)
   const templateSelectorRef = useRef<HTMLDivElement>(null)
+  const conversationSelectorRef = useRef<HTMLDivElement>(null)
 
   // 点击外部关闭 picker
   useEffect(() => {
-    if (!pickerOpen && !modeSwitcherOpen && !templateSelectorOpen) return
+    if (!pickerOpen && !templateSelectorOpen && !conversationSelectorOpen) return
 
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node
@@ -76,20 +77,20 @@ export function Composer() {
         setAtPosition(null)
       }
       
-      // Mode switcher
-      if (modeSwitcherOpen) {
-        if (modeSwitcherRef.current?.contains(target)) {
-          return
-        }
-        setModeSwitcherOpen(false)
-      }
-      
       // Template selector
       if (templateSelectorOpen) {
         if (templateSelectorRef.current?.contains(target)) {
           return
         }
         setTemplateSelectorOpen(false)
+      }
+
+      // Conversation selector
+      if (conversationSelectorOpen) {
+        if (conversationSelectorRef.current?.contains(target)) {
+          return
+        }
+        setConversationSelectorOpen(false)
       }
     }
 
@@ -101,7 +102,7 @@ export function Composer() {
       clearTimeout(timer)
       document.removeEventListener('mousedown', handleClickOutside)
     }
-  }, [pickerOpen, modeSwitcherOpen, templateSelectorOpen])
+  }, [pickerOpen, templateSelectorOpen, conversationSelectorOpen])
 
   // 自动调整高度
   useEffect(() => {
@@ -260,13 +261,6 @@ export function Composer() {
     }
   }, [pickerOpen, handleSend, input, attachedContext.refs.length, clearContextRefs])
 
-  // 切换模式
-  const handleModeChange = useCallback((newMode: AppMode) => {
-    setMode(newMode)
-    setModeSwitcherOpen(false)
-    textareaRef.current?.focus()
-  }, [setMode])
-
   // 优化提示词
   const handleOptimizePrompt = useCallback(async () => {
     if (!input.trim() || isOptimizing || isResponding) return
@@ -367,57 +361,45 @@ export function Composer() {
 
         {/* 底部工具栏 */}
         <div className="composer-toolbar">
-          {/* 左侧：模式切换器 */}
+          {/* 左侧：对话管理 + 模式切换器 */}
           <div className="composer-toolbar-left">
-            <div className="composer-mode-switcher" ref={modeSwitcherRef}>
+            {/* 新对话按钮 */}
+            <button
+              className="composer-tool-btn"
+              onClick={() => createNewConversation()}
+              title="新对话"
+              type="button"
+            >
+              <NewChatIcon />
+            </button>
+
+            {/* 对话选择器 */}
+            <div className="conversation-selector-wrapper" ref={conversationSelectorRef}>
               <button
-                className="composer-mode-btn"
-                onClick={() => setModeSwitcherOpen(!modeSwitcherOpen)}
+                className="composer-tool-btn"
+                onClick={() => setConversationSelectorOpen(!conversationSelectorOpen)}
+                title="对话列表"
                 type="button"
               >
-                <ModeIcon mode={mode} />
-                <span className="composer-mode-label">
-                  {mode === 'agent' ? 'Agent' : 'Chat'}
-                </span>
-                <ChevronIcon isOpen={modeSwitcherOpen} />
+                <ChatListIcon />
               </button>
-
-              {/* 模式切换下拉菜单 */}
-              <AnimatePresence>
-                {modeSwitcherOpen && (
-                  <motion.div
-                    className="composer-mode-dropdown"
-                    initial={{ opacity: 0, y: 4, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.95 }}
-                    transition={{ duration: 0.15 }}
-                  >
-                    <button
-                      className={`composer-mode-option ${mode === 'agent' ? 'active' : ''}`}
-                      onClick={() => handleModeChange('agent')}
-                    >
-                      <ModeIcon mode="agent" />
-                      <div className="composer-mode-option-content">
-                        <span className="composer-mode-option-title">Agent</span>
-                        <span className="composer-mode-option-desc">Autonomous browsing mode</span>
-                      </div>
-                      {mode === 'agent' && <CheckIcon />}
-                    </button>
-                    <button
-                      className={`composer-mode-option ${mode === 'chat' ? 'active' : ''}`}
-                      onClick={() => handleModeChange('chat')}
-                    >
-                      <ModeIcon mode="chat" />
-                      <div className="composer-mode-option-content">
-                        <span className="composer-mode-option-title">Chat</span>
-                        <span className="composer-mode-option-desc">Standard conversation</span>
-                      </div>
-                      {mode === 'chat' && <CheckIcon />}
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <ConversationSelector
+                isOpen={conversationSelectorOpen}
+                onClose={() => setConversationSelectorOpen(false)}
+              />
             </div>
+
+            {/* 设置按钮 */}
+            <button
+              className="composer-tool-btn"
+              onClick={() => setView('settings')}
+              title="设置"
+              type="button"
+            >
+              <SettingsIcon />
+            </button>
+
+            <div className="composer-toolbar-divider" />
           </div>
 
           {/* 右侧：功能图标 */}
@@ -434,15 +416,16 @@ export function Composer() {
 
             {/* 网络搜索按钮 */}
             <button
-              className="composer-tool-btn"
+              className={`composer-tool-btn ${searchStatus ? 'searching' : ''}`}
               onClick={() => {
                 setInput(input + '/search ')
                 textareaRef.current?.focus()
               }}
-              title="Web search"
+              title={searchStatus || "Web search"}
               type="button"
             >
               <GlobeIcon />
+              {searchStatus && <span className="search-indicator" />}
             </button>
 
             {/* 模板选择器 + 优化按钮 */}
@@ -561,21 +544,6 @@ export function Composer() {
 
 // ============ Icon Components ============
 
-function ModeIcon({ mode }: { mode: AppMode }) {
-  if (mode === 'agent') {
-    return (
-      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-      </svg>
-    )
-  }
-  return (
-    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-    </svg>
-  )
-}
-
 function ChevronIcon({ isOpen }: { isOpen: boolean }) {
   return (
     <svg 
@@ -585,14 +553,6 @@ function ChevronIcon({ isOpen }: { isOpen: boolean }) {
       stroke="currentColor"
     >
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-    </svg>
-  )
-}
-
-function CheckIcon() {
-  return (
-    <svg className="w-4 h-4 text-[var(--accent-primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
     </svg>
   )
 }
@@ -630,6 +590,31 @@ function SparklesIcon() {
         strokeWidth={1.5} 
         d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" 
       />
+    </svg>
+  )
+}
+
+function NewChatIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4v16m8-8H4" />
+    </svg>
+  )
+}
+
+function ChatListIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+    </svg>
+  )
+}
+
+function SettingsIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
     </svg>
   )
 }

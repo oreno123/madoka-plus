@@ -8,7 +8,7 @@ import { motion } from 'framer-motion'
 import { useChatContext } from '../context/ChatContext'
 import { useSettings } from '../hooks/useSettings'
 import { variants } from '../styles/animations'
-import { MODEL_OPTIONS, MAX_RESULTS_OPTIONS } from '../../shared/constants'
+import { MAX_RESULTS_OPTIONS } from '../../shared/constants'
 import { ThemeSelector } from './common/ThemeToggle'
 import { sendToBackground } from '../../shared/messaging'
 import type { MemorySettings, ObsidianSettings, Episode } from '../../shared/memory-types'
@@ -17,7 +17,6 @@ import { DEFAULT_MEMORY_SETTINGS } from '../../shared/memory-types'
 export function SettingsPanel() {
   const { setView } = useChatContext()
   const { config, loading, saving, saveStatus, updateConfig, save } = useSettings()
-  const [showPassword, setShowPassword] = useState(false)
   const [memorySettings, setMemorySettings] = useState<MemorySettings>(DEFAULT_MEMORY_SETTINGS)
   const [memoryLoading, setMemoryLoading] = useState(true)
   const [memorySaving, setMemorySaving] = useState(false)
@@ -201,66 +200,6 @@ export function SettingsPanel() {
             <div className="text-sm text-[var(--text-primary)] mb-2">Theme</div>
             <div className="text-xs text-[var(--text-muted)] mb-3">Choose your preferred color theme</div>
             <ThemeSelector />
-          </div>
-        </section>
-
-        {/* API Configuration */}
-        <section>
-          <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">
-            API Configuration
-          </h3>
-
-          {/* API Key */}
-          <div className="space-y-2">
-            <label className="text-sm text-[var(--text-primary)]">Tongyi API Key</label>
-            <div className="flex gap-2">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                className="flex-1 px-3 py-2 text-sm bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded-lg outline-none focus:border-[var(--border-focus)] focus:ring-1 focus:ring-[var(--border-focus)] transition-all"
-                value={config.apiKey}
-                onChange={(e) => updateConfig('apiKey', e.target.value)}
-                placeholder="sk-xxxxxxxx"
-              />
-              <button
-                className="p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-lg transition-colors"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z" />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          {/* Model selection */}
-          <div className="space-y-2 mt-4">
-            <label className="text-sm text-[var(--text-primary)]">Model</label>
-            <select
-              className="w-full px-3 py-2 text-sm bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded-lg outline-none focus:border-[var(--border-focus)] focus:ring-1 focus:ring-[var(--border-focus)] transition-all"
-              value={config.model}
-              onChange={(e) => updateConfig('model', e.target.value)}
-            >
-              {MODEL_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* GitHub Token（找项目功能限流） */}
-          <div className="space-y-2 mt-4">
-            <label className="text-sm text-[var(--text-primary)]">GitHub Token（可选）</label>
-            <input
-              type={showPassword ? 'text' : 'password'}
-              className="w-full px-3 py-2 text-sm bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded-lg outline-none focus:border-[var(--border-focus)] focus:ring-1 focus:ring-[var(--border-focus)] transition-all"
-              value={config.githubToken ?? ''}
-              onChange={(e) => updateConfig('githubToken', e.target.value)}
-              placeholder="ghp_xxx（不填则使用未认证限流）"
-            />
-            <div className="text-xs text-[var(--text-muted)]">
-              用于「找项目」时提高 GitHub API 限流上限；不填也可用，仅限流更严。
-            </div>
           </div>
         </section>
 

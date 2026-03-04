@@ -90,7 +90,6 @@ interface AppState {
   activeConversationId: string | null
 
   // UI state
-  sidebarOpen: boolean
   theme: Theme
   view: ViewState
 
@@ -135,7 +134,6 @@ const initialConversation = createConversation()
 const initialState: AppState = {
   conversations: [initialConversation],
   activeConversationId: initialConversation.id,
-  sidebarOpen: true,
   theme: 'light',
   view: 'chat',
   status: 'idle',
@@ -161,7 +159,6 @@ type AppAction =
   | { type: 'CLEAR_MESSAGES' }
   | { type: 'FINISH_RESPONSE'; payload: string | { content: string; githubItems?: GitHubRepoItem[] } }
   // UI actions
-  | { type: 'SET_SIDEBAR_OPEN'; payload: boolean }
   | { type: 'SET_THEME'; payload: Theme }
   | { type: 'SET_VIEW'; payload: ViewState }
   | { type: 'SET_MODE'; payload: AppMode }
@@ -325,9 +322,6 @@ function appReducer(state: AppState, action: AppAction): AppState {
     }
     
     // UI actions
-    case 'SET_SIDEBAR_OPEN':
-      return { ...state, sidebarOpen: action.payload }
-    
     case 'SET_THEME':
       return { ...state, theme: action.payload }
     
@@ -546,7 +540,6 @@ interface ChatContextType {
   // UI methods
   setView: (view: ViewState) => void
   setMode: (mode: AppMode) => void
-  toggleSidebar: () => void
   setTheme: (theme: Theme) => void
   
   // Chat methods
@@ -605,17 +598,13 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
       // Load conversations from storage
       try {
-        const result = await chrome.storage.local.get(['conversations', 'activeConversationId', 'sidebarOpen'])
+        const result = await chrome.storage.local.get(['conversations', 'activeConversationId'])
         
         if (result.conversations && result.conversations.length > 0) {
           dispatch({ type: 'SET_CONVERSATIONS', payload: result.conversations })
           if (result.activeConversationId) {
             dispatch({ type: 'SET_ACTIVE_CONVERSATION', payload: result.activeConversationId })
           }
-        }
-        
-        if (typeof result.sidebarOpen === 'boolean') {
-          dispatch({ type: 'SET_SIDEBAR_OPEN', payload: result.sidebarOpen })
         }
       } catch (e) {
         console.error('[ChatContext] Failed to load from storage:', e)
@@ -634,7 +623,6 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         await chrome.storage.local.set({
           conversations: state.conversations,
           activeConversationId: state.activeConversationId,
-          sidebarOpen: state.sidebarOpen,
         })
       } catch (e) {
         console.error('[ChatContext] Failed to save to storage:', e)
@@ -644,7 +632,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     // Debounce save
     const timer = setTimeout(save, 500)
     return () => clearTimeout(timer)
-  }, [state.conversations, state.activeConversationId, state.sidebarOpen])
+  }, [state.conversations, state.activeConversationId])
 
   // ============ Conversation Methods ============
 
@@ -692,10 +680,6 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const setMode = useCallback((newMode: AppMode) => {
     dispatch({ type: 'SET_MODE', payload: newMode })
   }, [])
-
-  const toggleSidebar = useCallback(() => {
-    dispatch({ type: 'SET_SIDEBAR_OPEN', payload: !state.sidebarOpen })
-  }, [state.sidebarOpen])
 
   const setTheme = useCallback((theme: Theme) => {
     setDocTheme(theme)
@@ -1070,7 +1054,6 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     clearMessages,
     setView,
     setMode,
-    toggleSidebar,
     setTheme,
     setEngine,
     startResponse,

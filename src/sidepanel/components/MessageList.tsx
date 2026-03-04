@@ -10,7 +10,7 @@ import { Message } from './Message'
 import { staggerContainer } from '../styles/animations'
 
 export function MessageList() {
-  const { messages, toggleSidebar } = useChatContext()
+  const { messages } = useChatContext()
   const containerRef = useRef<HTMLDivElement>(null)
 
   // Auto-scroll to bottom
@@ -24,7 +24,6 @@ export function MessageList() {
     <div
       ref={containerRef}
       className="h-full overflow-y-auto px-4 py-4 hide-scrollbar show-scrollbar-on-hover"
-      onClick={toggleSidebar}
     >
       <AnimatePresence mode="popLayout">
         <motion.div
@@ -35,7 +34,7 @@ export function MessageList() {
           animate="animate"
         >
           {messages.map((message) => (
-            <Message key={message.id} message={message} toggleSidebar={toggleSidebar} />
+            <Message key={message.id} message={message} />
           ))}
         </motion.div>
       </AnimatePresence>
