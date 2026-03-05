@@ -758,6 +758,7 @@ async function handleSmartChatRequest(
   request: {
     message: string;
     history?: { role: string; content: string }[];
+    forceSearch?: boolean;
     engine?: SearchEngine;
     pageContent?: string;
     tabId?: number;
@@ -820,18 +821,12 @@ async function handleSmartChatRequest(
       }
     }
 
-    // Check if search is requested (by /search or /搜索 prefix)
-    const forceSearch =
-      request.message.startsWith("/search ") ||
-      request.message.startsWith("/搜索 ");
+    const forceSearch = request.forceSearch === true;
 
     if (forceSearch) {
       sendToUI({ action: "status", message: "🔍 Preparing search..." });
 
-      // Extract query after /search or /搜索 prefix
-      let searchQuery = request.message
-        .replace(/^\/(search|搜索)\s+/, "")
-        .trim();
+      let searchQuery = request.message.trim();
 
       // Condense follow-up question to standalone
       searchQuery = await condenseQuestion(searchQuery, request.history || []);

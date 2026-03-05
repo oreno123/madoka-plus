@@ -1109,6 +1109,12 @@ body {
   color: var(--accent-primary);
 }
 
+.composer-tool-btn.active {
+  color: var(--accent-primary);
+  background: rgba(var(--accent-primary-rgb, 139, 92, 246), 0.12);
+  position: relative;
+}
+
 .composer-tool-btn.searching {
   color: var(--accent-primary);
   background: rgba(var(--accent-primary-rgb, 139, 92, 246), 0.1);
