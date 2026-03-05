@@ -57,6 +57,8 @@ export interface AppConfig {
   defaultSearchRounds: number;
   /** 可选：GitHub Token，提高 API 限流上限 */
   githubToken?: string;
+  /** 是否启用 LLM 智能生成搜索 query */
+  enableLLMQueryGeneration: boolean;
 }
 
 // 默认配置
@@ -70,6 +72,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   maxContentLength: 400000,
   defaultSearchRounds: 3,
   githubToken: "",
+  enableLLMQueryGeneration: true,
 };
 
 // 视图状态
@@ -151,6 +154,11 @@ export interface SearchResultsMessage {
 export interface StatusMessage {
   action: "status";
   message: string;
+  progress?: {
+    resultsProcessed: number;
+    resultsExpected: number;
+    searchingQueries?: string[];
+  };
 }
 
 export interface ErrorMessage {

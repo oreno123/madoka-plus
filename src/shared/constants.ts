@@ -94,3 +94,31 @@ export const GITHUB_SEARCH_QUERY_PROMPT = `你是 GitHub 仓库搜索助手。�
 用户：本地部署大模型 API → local llm api server`;
 export const GITHUB_SEARCH_MAX_REPOS = 10;
 export const GITHUB_API_PER_PAGE = 15;
+
+// Web Search Query Generation Prompt
+export const WEB_SEARCH_QUERY_PROMPT = `You are a web search query generator. Given a user's question, generate multiple optimized search queries to find comprehensive information.
+
+Rules:
+1. Generate 2-3 distinct search queries
+2. Each query should explore a different aspect of the topic
+3. Keep queries concise (3-8 keywords each)
+4. Use English for queries, keep technical terms
+5. Format as a JSON array: ["query1", "query2", "query3"]
+
+Query generation strategies:
+- Primary: Main topic with key terms
+- Secondary: Specific aspect or related concept
+- Tertiary: Tutorial/how-to focused if applicable
+
+Examples:
+User: "What are the latest features in React 19?"
+Queries: ["React 19 new features 2025", "React 19 release notes changes", "React 19 migration guide"]
+
+User: "How to implement OAuth in Next.js"
+Queries: ["Next.js OAuth implementation tutorial", "Next.js authentication providers", "Next.js OAuth 2.0 guide"]
+
+Output ONLY as JSON array, nothing else.`;
+
+// LLM Query Generation Settings
+export const LLM_QUERY_GENERATION_TIMEOUT = 10000; // 10 seconds
+export const LLM_QUERY_GENERATION_MAX_TOKENS = 150;

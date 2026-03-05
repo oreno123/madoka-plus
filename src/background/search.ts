@@ -3,8 +3,14 @@
  */
 
 import type { SearchResult, SearchEngine } from "../shared/types";
-import { RESULTS_PER_ROUND, MULTI_SEARCH_MAX_TOTAL } from "../shared/constants";
+import {
+  RESULTS_PER_ROUND,
+  MULTI_SEARCH_MAX_TOTAL,
+  WEB_SEARCH_QUERY_PROMPT,
+  LLM_QUERY_GENERATION_MAX_TOKENS,
+} from "../shared/constants";
 import { getConfig } from "./config";
+import { callTongyiCompletion } from "./githubSearch";
 
 /** 语气词等用于生成变体 query 时剔除 */
 const FILLERS = /[的得地了着呢吗啊噢哦？?]/g;
@@ -705,6 +711,85 @@ export async function searchAndRead(
 }
 
 /**
+ * 使用 LLM 生成智能搜索 query（替代基于规则的生成方法）
+ */
+export async function generateSearchQueriesWithLLM(
+  question: string,
+  maxRounds: number = 3,
+): Promise<string[]> {
+  const q = (question || "").trim();
+  if (!q) return [""];
+  if (maxRounds <= 1) return [q];
+
+  try {
+    const messages: Array<{ role: "system" | "user"; content: string }> = [
+      {
+        role: "system",
+        content: WEB_SEARCH_QUERY_PROMPT,
+      },
+      {
+        role: "user",
+        content: `Generate ${maxRounds} search queries for: "${q}"`,
+      },
+    ];
+
+    // 调用 LLM 生成 query
+    const response = await callTongyiCompletion(
+      messages,
+      LLM_QUERY_GENERATION_MAX_TOKENS,
+    );
+
+    if (!response.success || !response.data) {
+      console.warn("[Madoka BG] LLM query generation failed:", response.error);
+      return generateSearchQueries(q, maxRounds);
+    }
+
+    // 解析 JSON 响应
+    const jsonMatch = response.data.match(/\[[\s\S]*?\]/);
+    if (jsonMatch) {
+      try {
+        const queries = JSON.parse(jsonMatch[0]) as string[];
+        const validQueries = queries
+          .filter(
+            (query) => typeof query === "string" && query.trim().length > 0,
+          )
+          .map((query) => query.trim())
+          .slice(0, maxRounds);
+
+        if (validQueries.length > 0) {
+          console.log("[Madoka BG] LLM generated queries:", validQueries);
+          return validQueries;
+        }
+      } catch (e) {
+        console.warn("[Madoka BG] Failed to parse LLM query JSON:", e);
+      }
+    }
+
+    console.log("[Madoka BG] LLM response invalid, using fallback");
+    return generateSearchQueries(q, maxRounds);
+  } catch (e) {
+    console.warn("[Madoka BG] LLM query generation exception:", e);
+    return generateSearchQueries(q, maxRounds);
+  }
+}
+
+/**
+ * 统一的 query 生成入口（根据配置选择 LLM 或规则方法）
+ */
+export async function generateSearchQueriesSmart(
+  question: string,
+  maxRounds: number = 3,
+): Promise<string[]> {
+  const config = await getConfig();
+
+  if (config.enableLLMQueryGeneration && config.apiKey) {
+    return generateSearchQueriesWithLLM(question, maxRounds);
+  }
+
+  return generateSearchQueries(question, maxRounds);
+}
+
+/**
  * 生成多条相似但不同的搜索 query，用于多轮关联搜索（启发式）
  */
 export function generateSearchQueries(
@@ -798,6 +883,11 @@ export interface SearchAndReadMultiRoundOptions {
   maxRounds?: number;
   resultsPerRound?: number;
   maxTotal?: number;
+  onProgress?: (progress: {
+    resultsProcessed: number;
+    resultsExpected: number;
+    searchingQueries?: string[];
+  }) => void;
 }
 
 /**
@@ -813,11 +903,24 @@ export async function searchAndReadMultiRound(
   const perRound = options.resultsPerRound ?? RESULTS_PER_ROUND;
   const maxTotal = options.maxTotal ?? MULTI_SEARCH_MAX_TOTAL;
 
-  const queries = generateSearchQueries(question, maxRounds);
+  // 使用智能 query 生成
+  const queries = await generateSearchQueriesSmart(question, maxRounds);
   const seen = new Map<string, SearchResult & { fromQuery?: string }>();
   let engine: SearchEngine = options.engine || "bing";
 
   console.log("[Madoka BG] 多轮搜索开始，共", queries.length, "轮:", queries);
+
+  // 发送初始进度（预估结果数）
+  const estimatedTotal = Math.min(queries.length * perRound, maxTotal);
+  if (options.onProgress) {
+    options.onProgress({
+      resultsProcessed: 0,
+      resultsExpected: estimatedTotal,
+      searchingQueries: queries,
+    });
+  }
+
+  let processedCount = 0;
 
   // [优化] 并发执行所有轮次
   const roundPromises = queries.map(async (q, index) => {
@@ -834,11 +937,28 @@ export async function searchAndReadMultiRound(
       });
 
       engine = round.engine;
+
       console.log(
         `[Madoka BG] 多轮搜索 - 第${index + 1}轮完成:`,
         round.results.length,
         "条结果",
       );
+
+      // 将结果加入去重集合
+      for (const result of round.results) {
+        if (!seen.has(result.link) && seen.size < maxTotal) {
+          seen.set(result.link, { ...result, fromQuery: q });
+          processedCount++;
+
+          // 每获取一个结果就更新进度
+          if (options.onProgress) {
+            options.onProgress({
+              resultsProcessed: processedCount,
+              resultsExpected: estimatedTotal,
+            });
+          }
+        }
+      }
 
       return { query: q, results: round.results, status: "fulfilled" as const };
     } catch (e) {

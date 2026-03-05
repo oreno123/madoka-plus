@@ -826,7 +826,7 @@ async function handleSmartChatRequest(
       request.message.startsWith("/搜索 ");
 
     if (forceSearch) {
-      sendToUI({ action: "status", message: "🔍 Searching the web..." });
+      sendToUI({ action: "status", message: "🔍 Preparing search..." });
 
       // Extract query after /search or /搜索 prefix
       let searchQuery = request.message
@@ -843,6 +843,29 @@ async function handleSmartChatRequest(
           engine: request.engine,
           tabId,
           maxRounds: config.defaultSearchRounds,
+          onProgress: (progress) => {
+            // 首次显示搜索的 query 列表，之后显示已处理结果进度
+            let progressMessage: string;
+            if (progress.resultsProcessed === 0 && progress.searchingQueries) {
+              const queriesPreview = progress.searchingQueries
+                .slice(0, 2)
+                .map((q) => (q.length > 20 ? q.slice(0, 20) + "..." : q))
+                .join(", ");
+              const moreCount = Math.max(
+                0,
+                progress.searchingQueries.length - 2,
+              );
+              const moreSuffix = moreCount > 0 ? ` +${moreCount} more` : "";
+              progressMessage = `🔍 Searching: ${queriesPreview}${moreSuffix}...`;
+            } else {
+              progressMessage = `🔍 Reading: ${progress.resultsProcessed}/${progress.resultsExpected} results`;
+            }
+            sendToUI({
+              action: "status",
+              message: progressMessage,
+              progress,
+            });
+          },
         });
 
         if (searchContext.results && searchContext.results.length > 0) {
@@ -856,7 +879,7 @@ async function handleSmartChatRequest(
           });
           sendToUI({
             action: "status",
-            message: `📚 Found ${searchContext.results.length} results`,
+            message: `✅ Found ${searchContext.results.length} results`,
           });
         } else {
           sendToUI({ action: "status", message: "⚠️ No search results found" });
