@@ -6,6 +6,7 @@
 import { useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useChatContext, type Conversation } from '../context/ChatContext'
+import { useToast } from '../context/ToastContext'
 
 interface ConversationSelectorProps {
   isOpen: boolean
@@ -14,6 +15,7 @@ interface ConversationSelectorProps {
 
 export function ConversationSelector({ isOpen, onClose }: ConversationSelectorProps) {
   const { state, switchConversation, deleteConversation, createNewConversation } = useChatContext()
+  const { showToast } = useToast()
   const { conversations, activeConversationId } = state
   const selectorRef = useRef<HTMLDivElement>(null)
 
@@ -79,6 +81,7 @@ export function ConversationSelector({ isOpen, onClose }: ConversationSelectorPr
 
   const handleNewConversation = () => {
     createNewConversation()
+    showToast('新对话已创建', 'success')
     onClose()
   }
 

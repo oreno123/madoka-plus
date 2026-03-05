@@ -7,6 +7,7 @@
 import { useState, useRef, useEffect, useCallback, KeyboardEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useChatContext } from '../../context/ChatContext'
+import { useToast } from '../../context/ToastContext'
 import { useChat } from '../../hooks/useChat'
 import { usePromptTemplates } from '../../hooks/usePromptTemplates'
 import { ContextPicker } from './ContextPicker'
@@ -14,6 +15,7 @@ import { AttachedContextBar } from './AttachedContextBar'
 import { PromptTemplateManager } from './PromptTemplateManager'
 import { BlockSelector } from '../BlockSelector'
 import { ConversationSelector } from '../ConversationSelector'
+import { PdfTranslator } from '../PdfTranslator'
 import { sendToBackground } from '../../../shared/messaging'
 import type { AnyContextRef } from '../../../shared/context-types'
 
@@ -28,7 +30,10 @@ export function Composer() {
     dispatch,
     createNewConversation,
     setView,
+    addMessage,
   } = useChatContext()
+  
+  const { showToast } = useToast()
   
   const { sendMessage, isResponding, searchStatus } = useChat()
   const selectedBlocks = activeConversation?.selectedBlocks || []
@@ -53,6 +58,7 @@ export function Composer() {
   const [templateSelectorOpen, setTemplateSelectorOpen] = useState(false)
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false)
   const [conversationSelectorOpen, setConversationSelectorOpen] = useState(false)
+  const [pdfTranslatorOpen, setPdfTranslatorOpen] = useState(false)
   
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const composerRef = useRef<HTMLDivElement>(null)
@@ -366,7 +372,10 @@ export function Composer() {
             {/* 新对话按钮 */}
             <button
               className="composer-tool-btn"
-              onClick={() => createNewConversation()}
+              onClick={() => {
+                createNewConversation()
+                showToast('新对话已创建', 'success')
+              }}
               title="新对话"
               type="button"
             >
@@ -426,6 +435,16 @@ export function Composer() {
             >
               <GlobeIcon />
               {searchStatus && <span className="search-indicator" />}
+            </button>
+
+            {/* PDF 翻译按钮 */}
+            <button
+              className="composer-tool-btn"
+              onClick={() => setPdfTranslatorOpen(true)}
+              title="翻译 PDF 文件"
+              type="button"
+            >
+              <PdfIcon />
             </button>
 
             {/* 模板选择器 + 优化按钮 */}
@@ -538,6 +557,24 @@ export function Composer() {
           await duplicateTemplate(id)
         }}
       />
+
+      {/* PDF 翻译弹窗 */}
+      <AnimatePresence>
+        {pdfTranslatorOpen && (
+          <PdfTranslator
+            onClose={() => setPdfTranslatorOpen(false)}
+            onComplete={(result) => {
+              setPdfTranslatorOpen(false)
+              // Add translation result to chat
+              addMessage({
+                role: 'user',
+                content: `PDF 翻译结果:\n\n${result.slice(0, 2000)}${result.length > 2000 ? '\n\n...(内容已截断)' : ''}`,
+              })
+              showToast('PDF 翻译完成', 'success')
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -569,6 +606,15 @@ function GlobeIcon() {
   return (
     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+    </svg>
+  )
+}
+
+function PdfIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 13h6m-6 4h6m-6-8h4" />
     </svg>
   )
 }

@@ -569,3 +569,137 @@ export async function callTongyiAPIForOptimize(userInput: string, systemPrompt?:
 
   return content.trim()
 }
+
+/**
+ * Translate text segment using DeepLX API
+ * Using multiple DeepLX services with fallback
+ * Features: Free, no API key, no rate limits
+ */
+export async function translateTextSegment(
+  text: string,
+  targetLanguage: string = '中文'
+): Promise<string> {
+  // Language mapping for DeepLX
+  const langMap: Record<string, string> = {
+    '中文': 'ZH',
+    '英语': 'EN',
+    '英文': 'EN',
+    '日语': 'JA',
+    '韩语': 'KO',
+    '法语': 'FR',
+    '德语': 'DE',
+    '西班牙语': 'ES',
+    '俄语': 'RU',
+  }
+
+  const targetLang = langMap[targetLanguage] || 'ZH'
+
+  // Multiple DeepLX services for fallback
+  // Note: dplx.xi-xu.me removed - returns URL instead of translation
+  const services = [
+    'https://api.deeplx.org/translate',
+    'https://deeplx.mingming.dev/translate',
+  ]
+
+  let lastError: Error | undefined
+
+  for (const url of services) {
+    const controller = new AbortController()
+    // 8 second timeout per service
+    const timeoutId = setTimeout(() => controller.abort(), 8000)
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text,
+          source_lang: 'auto',
+          target_lang: targetLang,
+        }),
+        signal: controller.signal,
+      })
+      clearTimeout(timeoutId)
+
+      if (!res.ok) {
+        throw new Error(`API error: ${res.status}`)
+      }
+
+      const json = await res.json() as {
+        data?: string
+        alternatives?: string[]
+        code?: number
+        message?: string
+      }
+
+      // Validate response - check if it's a URL instead of translation
+      const translatedText = json.data?.trim() ?? ''
+      if (translatedText.startsWith('http://') || translatedText.startsWith('https://')) {
+        throw new Error('Invalid response: received URL instead of translation')
+      }
+
+      if (translatedText) {
+        return translatedText
+      } else if (json.code !== 200) {
+        throw new Error(json.message || `API error: ${json.code}`)
+      } else {
+        throw new Error('翻译结果为空')
+      }
+    } catch (e) {
+      clearTimeout(timeoutId)
+      if ((e as Error).name === 'AbortError') {
+        lastError = new Error('翻译请求超时')
+      } else {
+        lastError = e as Error
+      }
+      console.warn(`[Madoka] Service ${url} failed:`, (e as Error).message)
+      // Continue to next service
+    }
+  }
+
+  // All services failed
+  throw lastError || new Error('All translation services failed')
+}
+
+/**
+ * Translate multiple text segments with progress callback
+ */
+export async function translateSegments(
+  segments: { index: number; text: string }[],
+  targetLanguage: string = '中文',
+  onProgress?: (current: number, total: number) => void
+): Promise<{ index: number; original: string; translated: string }[]> {
+  const results: { index: number; original: string; translated: string }[] = []
+  
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i]
+    
+    try {
+      const translated = await translateTextSegment(segment.text, targetLanguage)
+      results.push({
+        index: segment.index,
+        original: segment.text,
+        translated,
+      })
+    } catch (e) {
+      results.push({
+        index: segment.index,
+        original: segment.text,
+        translated: `[Translation failed: ${(e as Error).message}]`,
+      })
+    }
+    
+    if (onProgress) {
+      onProgress(i + 1, segments.length)
+    }
+    
+    // Small delay between requests to avoid rate limiting
+    if (i < segments.length - 1) {
+      await new Promise(resolve => setTimeout(resolve, 500))
+    }
+  }
+  
+  return results
+}

@@ -50,7 +50,16 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["public/icons/*"],
+      "resources": [
+        "public/icons/*",
+        "public/pdfjs/*",
+        "public/pdfjs/web/*",
+        "public/pdfjs/web/*/*",
+        "public/pdfjs/build/*",
+        "node_modules/pdfjs-dist/build/*",
+        "node_modules/pdfjs-dist/web/*",
+        "node_modules/pdfjs-dist/cmaps/*"
+      ],
       "matches": ["<all_urls>"]
     }
   ]

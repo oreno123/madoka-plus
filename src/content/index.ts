@@ -1,6 +1,6 @@
 /**
  * Madoka Content Script
- * 处理页面读取、搜索结果解析和 Action Space 操作
+ * 处理页面读取、搜索结果解析、Action Space 操作和 PDF 划词翻译
  */
 
 import { MadokaReader } from './reader'
@@ -11,6 +11,7 @@ import { getLinkSummaryPopup } from './link-summary-popup'
 import { getTranslationPopup } from './translation-popup'
 import { findElementBySelectors, findElementByText } from './selector-generator'
 import { scrollToAndHighlight, clearAllHighlights } from './highlighter'
+import { initPdfHandler, isPdfViewerPage } from './pdf-handler'
 import type { SearchEngine } from '../shared/types'
 import type { ActionParams, ActionStatus } from '../shared/action-types'
 
@@ -479,14 +480,23 @@ if (window.top !== window.self) {
 
   // 初始化
   async function init() {
+    // 首先初始化 PDF 处理（显示弹窗提示）
+    initPdfHandler()
+
     // 加载翻译状态
     await loadTranslationState()
 
     // 设置快捷键监听
     setupTranslationShortcut()
 
+    // 设置划词翻译（在普通页面和 PDF 查看器页面都启用）
     setupSelectionTranslate()
-    console.log('[Madoka Content] 划词翻译已启用，按 Alt+T 可切换')
+
+    if (isPdfViewerPage()) {
+      console.log('[Madoka Content] PDF 查看器划词翻译已启用，按 Alt+T 可切换')
+    } else {
+      console.log('[Madoka Content] 划词翻译已启用，按 Alt+T 可切换')
+    }
   }
 
   if (document.readyState === 'loading') {

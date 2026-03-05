@@ -11,6 +11,7 @@
     "@mozilla/readability": "^0.6.0",
     "framer-motion": "^11.0.0",
     "marked": "^12.0.0",
+    "pdfjs-dist": "^4.9.155",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "turndown": "^7.1.2"
@@ -18,6 +19,7 @@
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.0.0-beta.23",
     "@types/chrome": "^0.0.260",
+    "@types/node": "^25.3.3",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "@types/turndown": "^5.0.4",

@@ -4,6 +4,7 @@
  */
 
 import { ChatProvider, useChatContext } from './context/ChatContext'
+import { ToastProvider } from './context/ToastContext'
 import { useSettings } from './hooks/useSettings'
 import { MessageList } from './components/MessageList'
 import { Composer } from './components/composer'
@@ -183,7 +184,9 @@ function AppContent() {
 export default function App() {
   return (
     <ChatProvider>
-      <AppContent />
+      <ToastProvider>
+        <AppContent />
+      </ToastProvider>
     </ChatProvider>
   )
 }

@@ -1,81 +1,160 @@
-# 修复消息通道关闭错误
+# 修复 "The message port closed before a response was received" 错误
 
 ## 问题分析
 
-错误信息：
-```
-Uncaught (in promise) Error: A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received
-[Settings] 加载记忆设置失败: Error: The message port closed before a response was received.
-```
+错误 `The message port closed before a response was received` 表示消息通道在收到响应之前就被关闭了。这通常发生在：
 
-这个错误发生在 SettingsPanel 加载记忆设置时，说明 `memoryGetSettings` 或 `memoryGetObsidianSettings` 的消息处理器没有正确响应。
+1. **消息监听器没有返回 `true`** - 导致通道立即关闭
+2. **异步操作太慢** - 在 sendResponse 被调用之前通道已超时
+3. **background script 重新加载** - service worker 被终止
 
-## 可能的原因
+## 检查当前实现
 
-1. **IndexedDB 初始化问题**：如果 IndexedDB 在第一次访问时卡住或失败，可能导致异步操作无法完成
-2. **Service Worker 被终止**：Chrome 可能会在等待响应时终止 Service Worker
-3. **消息处理器顺序问题**：某些处理器可能在其他处理器之前执行，导致冲突
-4. **缺少错误处理**：如果 memoryGetSettings 内部抛出错误但没有被捕获
+### background/index.ts 中的消息处理
 
-## 修复方案
+需要确保：
+1. 返回 `true` 保持通道开放
+2. 尽快调用 `sendResponse`
+3. 处理所有代码路径
 
-### 1. 检查 memoryDb.ts 的初始化逻辑
+## 解决方案
 
-检查 `getMemorySettings` 和 `getObsidianSettings` 函数：
-- 确保它们有超时机制
-- 确保 IndexedDB 初始化失败时有降级处理
-- 添加更多的错误日志
+### 方案 1: 确保正确返回 true
 
-### 2. 优化消息处理器
+检查 background/index.ts：
 
-在 background/index.ts 中：
-- 确保所有异步处理器都正确返回 true
-- 添加超时保护
-- 确保在 catch 块中也调用 sendResponse
-
-### 3. 添加 IndexedDB 初始化检查
-
-在 memoryDb.ts 中添加：
-- 初始化状态检查
-- 重试机制
-- 更详细的错误日志
-
-### 4. 检查 SettingsPanel 的调用方式
-
-确保：
-- 消息发送格式正确
-- 有超时处理
-- 错误处理完善
-
-## 具体修复步骤
-
-### 步骤 1: 检查 memoryDb.ts 的错误处理
-
-查看 `getMemorySettings` 和 `getObsidianSettings` 函数，确保：
-- 它们不会无限等待 IndexedDB
-- 有 try-catch 包裹
-- 返回默认值而不是卡住
-
-### 步骤 2: 添加消息处理超时
-
-在 SettingsPanel.tsx 中，为 sendToBackground 添加超时：
 ```typescript
-const res = await Promise.race([
-  sendToBackground<...>({ action: 'memoryGetSettings' }),
-  new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 5000))
-])
+// DeepLX 单段翻译（避免 CORS）
+if (request.action === 'translateWithDeepLX') {
+  // 立即返回 true，保持消息通道开放
+  ;(async () => {
+    try {
+      const { text, targetLang } = request as {
+        text: string
+        targetLang: string
+      }
+      const result = await translateWithDeepLX(text, targetLang)
+      sendResponse({ success: true, result })
+    } catch (e) {
+      console.error('[Madoka] DeepLX translation failed:', e)
+      sendResponse({ success: false, error: (e as Error).message })
+    }
+  })()
+  return true  // <-- 必须在最后返回 true
+}
 ```
 
-### 步骤 3: 检查 Service Worker 生命周期
+### 方案 2: 使用更短的超时时间
 
-确保 background script 不会因为长时间运行而被终止。
+修改 `translateWithDeepLX` 函数，使用更短的超时：
 
-### 步骤 4: 添加调试日志
+```typescript
+async function translateWithDeepLX(text: string, targetLang: string): Promise<string> {
+  const url = 'https://dplx.xi-xu.me/deepl'
 
-在关键位置添加 console.log，帮助定位问题。
+  const controller = new AbortController()
+  // 减少超时时间到 10 秒
+  const timeoutId = setTimeout(() => controller.abort(), 10000)
 
-## 需要检查的文件
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        text,
+        source_lang: 'auto',
+        target_lang: targetLang,
+      }),
+      signal: controller.signal,
+    })
+    clearTimeout(timeoutId)
 
-1. `src/background/memoryDb.ts` - 检查 getMemorySettings 和 getObsidianSettings
-2. `src/background/index.ts` - 检查消息处理器
-3. `src/sidepanel/components/SettingsPanel.tsx` - 检查调用方式
+    if (!res.ok) {
+      throw new Error(`API error: ${res.status}`)
+    }
+
+    const json = await res.json() as {
+      data?: string
+      alternatives?: string[]
+      code?: number
+      message?: string
+    }
+
+    const translatedText = json.data?.trim() ?? ''
+
+    if (translatedText) {
+      return translatedText
+    } else if (json.code !== 200) {
+      throw new Error(json.message || `API error: ${json.code}`)
+    } else {
+      throw new Error('翻译结果为空')
+    }
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') {
+      throw new Error('翻译请求超时，请检查网络连接')
+    }
+    throw new Error(`Translation failed: ${(e as Error).message}`)
+  }
+}
+```
+
+### 方案 3: 添加备用服务
+
+如果 xi-xu.me 服务不稳定，实现多服务备用：
+
+```typescript
+async function translateWithDeepLX(text: string, targetLang: string): Promise<string> {
+  const services = [
+    'https://dplx.xi-xu.me/deepl',
+    'https://api.deeplx.org/translate',
+    'https://deeplx.mingming.dev/translate',
+  ]
+
+  for (const url of services) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          source_lang: 'auto',
+          target_lang: targetLang,
+        }),
+      })
+
+      if (res.ok) {
+        const json = await res.json()
+        if (json.data) return json.data
+      }
+    } catch (e) {
+      console.warn(`[Madoka] Service ${url} failed:`, e)
+      continue
+    }
+  }
+
+  throw new Error('All translation services failed')
+}
+```
+
+## 实现步骤
+
+### Step 1: 检查并修复 background/index.ts
+
+确保消息监听器正确返回 `true`。
+
+### Step 2: 减少超时时间
+
+将 `translateWithDeepLX` 的超时从 15 秒改为 10 秒。
+
+### Step 3: 构建验证
+
+运行 `npm run build` 确保无错误。
+
+## 备选方案
+
+如果问题仍然存在，可能需要：
+1. 检查 xi-xu.me 服务是否可用
+2. 使用其他 DeepLX 公共实例
+3. 考虑自建 DeepLX 服务
