@@ -17,7 +17,7 @@ export function Welcome() {
     >
       {/* Logo */}
       <motion.div
-        className="w-16 h-16 bg-[var(--accent-primary)] text-white rounded-2xl flex items-center justify-center text-2xl font-bold mb-4"
+        className="w-16 h-16 bg-gradient-to-br from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white rounded-2xl flex items-center justify-center text-2xl font-bold mb-4 shadow-[0_10px_30px_-10px_rgba(var(--accent-primary-rgb,59,130,246),0.6)] transition-all duration-300 hover:shadow-[0_15px_40px_-10px_rgba(var(--accent-primary-rgb,59,130,246),0.8)] hover:scale-105"
         {...logoAnimation}
       >
         M

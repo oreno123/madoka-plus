@@ -1750,75 +1750,7 @@ async function jumpToQuote(
 }
 
 
-/**
- * Translate text using DeepLX API (called from background to avoid CORS)
- * Using multiple fallback services for reliability
- */
-async function translateWithDeepLX(text: string, targetLang: string): Promise<string> {
-  // Multiple DeepLX services for fallback
-  const services = [
-    'https://dplx.xi-xu.me/deepl',
-    'https://api.deeplx.org/translate',
-    'https://deeplx.mingming.dev/translate',
-  ]
 
-  let lastError: Error | undefined
-
-  for (const url of services) {
-    const controller = new AbortController()
-    // 10 second timeout per service
-    const timeoutId = setTimeout(() => controller.abort(), 10000)
-
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          text,
-          source_lang: 'auto',
-          target_lang: targetLang,
-        }),
-        signal: controller.signal,
-      })
-      clearTimeout(timeoutId)
-
-      if (!res.ok) {
-        throw new Error(`API error: ${res.status}`)
-      }
-
-      const json = await res.json() as {
-        data?: string
-        alternatives?: string[]
-        code?: number
-        message?: string
-      }
-
-      const translatedText = json.data?.trim() ?? ''
-
-      if (translatedText) {
-        return translatedText
-      } else if (json.code !== 200) {
-        throw new Error(json.message || `API error: ${json.code}`)
-      } else {
-        throw new Error('翻译结果为空')
-      }
-    } catch (e) {
-      clearTimeout(timeoutId)
-      if ((e as Error).name === 'AbortError') {
-        lastError = new Error('翻译请求超时')
-      } else {
-        lastError = e as Error
-      }
-      console.warn(`[Madoka] Service ${url} failed:`, (e as Error).message)
-      // Continue to next service
-    }
-  }
-
-  // All services failed
-  throw lastError || new Error('All translation services failed')
-}
 
 /**
  * Translate text using DeepLX API (called from background to avoid CORS)

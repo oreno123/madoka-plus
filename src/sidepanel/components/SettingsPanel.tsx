@@ -17,6 +17,33 @@ import type {
 } from "../../shared/memory-types";
 import { DEFAULT_MEMORY_SETTINGS } from "../../shared/memory-types";
 
+const FONT_OPTIONS = [
+  { value: 'system', label: '系统默认' },
+  { value: 'sans', label: '无衬线体 (Sans-serif)' },
+  { value: 'serif', label: '衬线体 (Serif)' },
+  { value: 'mono', label: '等宽字体 (Monospace)' },
+] as const
+type FontOption = typeof
+FONT_OPTIONS[number]['value']
+const FONT_SIZE_OPTIONS = [
+  {
+    label: "小",
+    value: "small",
+    fontSize: "14px",
+  },
+  {
+    label: "中",
+    value: "medium",
+    fontSize: "16px",
+  },
+  {
+    label: "大",
+    value: "large",
+    fontSize: "18px",
+  },
+] as const
+type FontSizeOption = typeof
+FONT_SIZE_OPTIONS[number]['value']
 export function SettingsPanel() {
   const { setView } = useChatContext();
   const { config, loading, saving, saveStatus, updateConfig, save } =
@@ -39,6 +66,8 @@ export function SettingsPanel() {
     success: number;
     failed: number;
   } | null>(null);
+  const [selectedFont,setSelectedFont] = useState<FontOption>('system')
+  const [selectedFontSize,setSelectedFontSize] = useState<FontSizeOption>('medium')
 
   useEffect(() => {
     const loadMemorySettings = async () => {
@@ -68,7 +97,44 @@ export function SettingsPanel() {
     };
     loadMemorySettings();
   }, []);
-
+ // 应用字体到页面
+  const applyFont = (font: FontOption, size: FontSizeOption) => {
+    const fontMap = {
+      system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+      sans: 'Arial, Helvetica, "Microsoft YaHei", "PingFang SC", sans-serif',
+      serif: 'Georgia, "Times New Roman", "SimSun", "Songti SC", serif',
+      mono: 'Consolas, Monaco, "Courier New", "Microsoft YaHei Mono", monospace'
+    }
+    
+    const sizeMap = {
+      small: '14px',
+      medium: '16px',
+      large: '18px',
+      xlarge: '20px'
+    }
+    
+    // 应用到 body
+    document.body.style.fontFamily = fontMap[font]
+    document.body.style.fontSize = sizeMap[size]
+  }
+  // 加载已保存的字体设置
+  useEffect(() => {
+    const loadFontSettings = async () => {
+      try {
+        const result = await chrome.storage.local.get(['fontFamily', 'fontSize'])
+        const font = (result.fontFamily as FontOption) || 'system'
+        const size = (result.fontSize as FontSizeOption) || 'medium'
+        
+        setSelectedFont(font)
+        setSelectedFontSize(size)
+        applyFont(font, size)
+      } catch (error) {
+        console.log('加载字体设置失败:', error)
+      }
+    }
+    
+    loadFontSettings()
+  }, []) // 空数组表示只在组件加载时执行一次
   const updateMemorySetting = (key: keyof MemorySettings, value: unknown) => {
     setMemorySettings((prev) => ({ ...prev, [key]: value as never }));
   };
@@ -192,7 +258,7 @@ export function SettingsPanel() {
       </div>
     );
   }
-
+   
   return (
     <motion.div
       className="h-full bg-[var(--bg-primary)] flex flex-col"
@@ -235,7 +301,60 @@ export function SettingsPanel() {
             <ThemeSelector />
           </div>
         </section>
+        {/* Font Settings */}
+        <section>
+          <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">
+            字体设置
+          </h3>
 
+          <div className="p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)] space-y-4">
+            {/* 字体类型选择 */}
+            <div className="space-y-2">
+              <label className="text-sm text-[var(--text-primary)]">
+                字体类型
+              </label>
+              <select
+                className="w-full px-3 py-2 text-sm bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded-lg outline-none focus:border-[var(--border-focus)] focus:ring-1 focus:ring-[var(--border-focus)] transition-all"
+                value={selectedFont}
+                onChange={(e) => {
+                  const newFont = e.target.value as FontOption
+                  setSelectedFont(newFont)
+                  chrome.storage.local.set({ fontFamily: newFont })
+                  applyFont(newFont, selectedFontSize)
+                }}
+              >
+                {FONT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 字体大小选择 */}
+            <div className="space-y-2">
+              <label className="text-sm text-[var(--text-primary)]">
+                字体大小
+              </label>
+              <select
+                className="w-full px-3 py-2 text-sm bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded-lg outline-none focus:border-[var(--border-focus)] focus:ring-1 focus:ring-[var(--border-focus)] transition-all"
+                value={selectedFontSize}
+                onChange={(e) => {
+                  const newSize = e.target.value as FontSizeOption
+                  setSelectedFontSize(newSize)
+                  chrome.storage.local.set({ fontSize: newSize })
+                  applyFont(selectedFont, newSize)
+                }}
+              >
+                {FONT_SIZE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </section>
         {/* Search Settings */}
         <section>
           <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">
@@ -251,7 +370,7 @@ export function SettingsPanel() {
               <button
                 className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${
                   config.searchEngine === "bing"
-                    ? "bg-[var(--accent-primary)] text-white"
+                    ? "bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white shadow-md shadow-[var(--accent-primary)]/20"
                     : "bg-[var(--bg-tertiary)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-primary)]"
                 }`}
                 onClick={() => updateConfig("searchEngine", "bing")}
@@ -261,7 +380,7 @@ export function SettingsPanel() {
               <button
                 className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${
                   config.searchEngine === "google"
-                    ? "bg-[var(--accent-primary)] text-white"
+                    ? "bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white shadow-md shadow-[var(--accent-primary)]/20"
                     : "bg-[var(--bg-tertiary)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-primary)]"
                 }`}
                 onClick={() => updateConfig("searchEngine", "google")}
@@ -316,8 +435,8 @@ export function SettingsPanel() {
                   }
                   className={`relative w-11 h-6 rounded-full transition-colors ${
                     memorySettings.enabled
-                      ? "bg-[var(--accent-primary)]"
-                      : "bg-[var(--bg-tertiary)]"
+                      ? "bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] shadow-[0_0_10px_rgba(var(--accent-primary-rgb,59,130,246),0.5)]"
+                      : "bg-gradient-to-r from-[var(--bg-tertiary)] to-[var(--bg-secondary)]"
                   }`}
                 >
                   <span
@@ -346,8 +465,8 @@ export function SettingsPanel() {
                   }
                   className={`relative w-11 h-6 rounded-full transition-colors ${
                     memorySettings.userProfileEnabled
-                      ? "bg-[var(--accent-primary)]"
-                      : "bg-[var(--bg-tertiary)]"
+                      ? "bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] shadow-[0_0_10px_rgba(var(--accent-primary-rgb,59,130,246),0.5)]"
+                      : "bg-gradient-to-r from-[var(--bg-tertiary)] to-[var(--bg-secondary)]"
                   }`}
                 >
                   <span
@@ -376,8 +495,8 @@ export function SettingsPanel() {
                   }
                   className={`relative w-11 h-6 rounded-full transition-colors ${
                     memorySettings.obsidianSyncEnabled
-                      ? "bg-[var(--accent-primary)]"
-                      : "bg-[var(--bg-tertiary)]"
+                      ? "bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] shadow-[0_0_10px_rgba(var(--accent-primary-rgb,59,130,246),0.5)]"
+                      : "bg-gradient-to-r from-[var(--bg-tertiary)] to-[var(--bg-secondary)]"
                   }`}
                 >
                   <span
@@ -481,7 +600,7 @@ export function SettingsPanel() {
       {/* Save button */}
       <div className="p-4 border-t border-[var(--border-primary)] bg-[var(--bg-secondary)]">
         <motion.button
-          className="w-full py-2.5 bg-[var(--accent-primary)] text-white text-sm font-semibold rounded-xl disabled:opacity-50"
+          className="w-full py-2.5 bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white text-sm font-semibold rounded-xl disabled:opacity-50 gradient-flow"
           onClick={save}
           disabled={saving}
           whileHover={{ scale: 1.01 }}

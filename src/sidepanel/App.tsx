@@ -64,7 +64,7 @@ function MainContent() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full min-w-0 bg-[var(--bg-primary)]">
+    <div className="flex-1 flex flex-col h-full min-w-0 bg-gradient-to-b from-[var(--bg-secondary)]/10 via-[var(--bg-primary)] to-[var(--bg-primary)]">
       {/* Header - Minimal style with status indicator */}
       <header className="flex items-center px-4 py-2 border-b border-[var(--border-primary)] bg-[var(--bg-primary)]">
         <div className="flex items-center gap-2">
@@ -84,7 +84,7 @@ function MainContent() {
       </header>
 
       {/* Main chat area */}
-      <main className="flex-1 overflow-hidden flex flex-col">
+      <main className="flex-1 overflow-hidden flex flex-col container-chat">
         <div className="chat-area">
           <div className="flex-1 overflow-hidden">
             {messages.length === 0 ? (
@@ -144,7 +144,7 @@ function QuickPrompt({ icon, label, prompt }: { icon: string; label: string; pro
       onClick={() => {
         addMessage({ role: 'user', content: prompt })
       }}
-      className="flex items-center gap-2 px-3 py-2 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-lg text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-secondary)] hover:bg-[var(--bg-tertiary)] transition-all"
+      className="flex items-center gap-2 px-3 py-2 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-lg text-sm text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)]/40 hover:bg-gradient-to-r hover:from-[var(--bg-secondary)] hover:to-[var(--accent-primary)]/10 transition-all"
     >
       <span>{icon}</span>
       <span>{label}</span>

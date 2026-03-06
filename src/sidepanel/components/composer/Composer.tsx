@@ -15,7 +15,7 @@ import { AttachedContextBar } from './AttachedContextBar'
 import { PromptTemplateManager } from './PromptTemplateManager'
 import { BlockSelector } from '../BlockSelector'
 import { ConversationSelector } from '../ConversationSelector'
-import { PdfTranslator } from '../PdfTranslator'
+// import { PdfTranslator } from '../PdfTranslator' // 暂时隐藏 PDF 翻译功能
 import { sendToBackground } from '../../../shared/messaging'
 import type { AnyContextRef } from '../../../shared/context-types'
 
@@ -31,7 +31,7 @@ export function Composer() {
     dispatch,
     createNewConversation,
     setView,
-    addMessage,
+    // addMessage, // 暂时隐藏 PDF 翻译功能
   } = useChatContext()
   
   const { showToast } = useToast()
@@ -59,7 +59,7 @@ export function Composer() {
   const [templateSelectorOpen, setTemplateSelectorOpen] = useState(false)
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false)
   const [conversationSelectorOpen, setConversationSelectorOpen] = useState(false)
-  const [pdfTranslatorOpen, setPdfTranslatorOpen] = useState(false)
+  // const [pdfTranslatorOpen, setPdfTranslatorOpen] = useState(false) // 暂时隐藏 PDF 翻译功能
   
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const composerRef = useRef<HTMLDivElement>(null)
@@ -491,7 +491,7 @@ export function Composer() {
               )}
             </button>
 
-            {/* PDF 翻译按钮 */}
+            {/* PDF 翻译按钮 - 暂时隐藏
             <button
               className="composer-tool-btn"
               onClick={() => setPdfTranslatorOpen(true)}
@@ -500,6 +500,7 @@ export function Composer() {
             >
               <PdfIcon />
             </button>
+            */}
 
             {/* 模板选择器 + 优化按钮 */}
             <div className="template-selector" ref={templateSelectorRef}>
@@ -626,7 +627,7 @@ export function Composer() {
         }}
       />
 
-      {/* PDF 翻译弹窗 */}
+      {/* PDF 翻译弹窗 - 暂时隐藏
       <AnimatePresence>
         {pdfTranslatorOpen && (
           <PdfTranslator
@@ -643,6 +644,7 @@ export function Composer() {
           />
         )}
       </AnimatePresence>
+      */}
     </div>
   );
 }
@@ -703,14 +705,9 @@ function GlobeIcon() {
   );
 }
 
-function PdfIcon() {
-  return (
-    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
-    </svg>
-  );
-}
 
+// PdfIcon - 暂时隐藏 PDF 翻译功能
+/*
 function PdfIcon() {
   return (
     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -719,6 +716,7 @@ function PdfIcon() {
     </svg>
   )
 }
+*/
 
 function SendIcon() {
   return (

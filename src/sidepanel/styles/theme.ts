@@ -20,6 +20,9 @@ export const THEME_COLORS = {
     borderPrimary: "#e5e7eb",
     borderSecondary: "#d1d5db",
     accentPrimary: "#3b82f6",
+    accentSecondary: "#6366f1",
+    accentPrimaryRgb: "59, 130, 246",
+    accentSecondaryRgb: "99, 102, 241",
   },
   dark: {
     bgPrimary: "#1e1e1e",
@@ -33,7 +36,10 @@ export const THEME_COLORS = {
     textMuted: "#6b7280",
     borderPrimary: "#3c3c3c",
     borderSecondary: "#4a4a4a",
-    accentPrimary: "#3b82f6",
+    accentPrimary: "#60a5fa",
+    accentSecondary: "#818cf8",
+    accentPrimaryRgb: "96, 165, 250",
+    accentSecondaryRgb: "129, 140, 248",
   },
   cyber: {
     bgPrimary: "#1A0B2E",
@@ -50,6 +56,8 @@ export const THEME_COLORS = {
     accentPrimary: "#FF4D8D",
     accentSecondary: "#00F0FF",
     accentGold: "#FFD93D",
+    accentPrimaryRgb: "255, 77, 141",
+    accentSecondaryRgb: "0, 240, 255",
   },
   neon: {
     bgPrimary: "#0A0B10",
@@ -64,9 +72,12 @@ export const THEME_COLORS = {
     borderPrimary: "#1F2229",
     borderSecondary: "#2A2D38",
     accentPrimary: "#00A3FF",
+    accentSecondary: "#6B46C1",
     accentGreen: "#39FF14",
     accentOrange: "#FF5F00",
     accentViolet: "#6B46C1",
+    accentPrimaryRgb: "0, 163, 255",
+    accentSecondaryRgb: "107, 70, 193",
   },
 } as const;
 

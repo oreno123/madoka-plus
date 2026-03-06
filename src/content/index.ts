@@ -9,6 +9,7 @@ import { MadokaActionParser } from './action-parser'
 import { MadokaActionExecutor } from './action-executor'
 import { getLinkSummaryPopup } from './link-summary-popup'
 import { getTranslationPopup } from './translation-popup'
+import { getTranslateButton } from './translate-button'
 import { findElementBySelectors, findElementByText } from './selector-generator'
 import { scrollToAndHighlight, clearAllHighlights } from './highlighter'
 import { initPdfHandler, isPdfViewerPage } from './pdf-handler'
@@ -279,8 +280,14 @@ if (window.top !== window.self) {
   const MAX_TRANSLATE_LENGTH = 500
   const TRANSLATE_DEBOUNCE_MS = 150
 
-  // 翻译功能启用状态
-  let translationEnabled = true
+  // 翻译模式类型
+  type TranslationMode = 'normal' | 'focus'
+
+  // 当前翻译模式（默认专注模式，保持与现有行为一致）
+  let currentTranslationMode: TranslationMode = 'focus'
+
+  // 存储键名
+  const TRANSLATION_MODE_KEY = 'translationMode'
 
   // 显示状态提示
   function showTranslationStatus(message: string): void {
@@ -290,15 +297,17 @@ if (window.top !== window.self) {
       position: fixed;
       top: 20px;
       right: 20px;
-      background: rgba(0, 0, 0, 0.8);
+      background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
       color: white;
       padding: 12px 24px;
       border-radius: 8px;
       z-index: 999999;
       font-size: 14px;
+      font-weight: 500;
       font-family: system-ui, -apple-system, sans-serif;
       transition: opacity 0.3s ease;
       pointer-events: none;
+      box-shadow: 0 4px 15px rgba(250, 112, 154, 0.4);
     `
     document.body.appendChild(toast)
 
@@ -308,35 +317,39 @@ if (window.top !== window.self) {
     }, 2000)
   }
 
-  // 加载翻译启用状态
-  async function loadTranslationState(): Promise<void> {
+  // 加载翻译模式
+  async function loadTranslationMode(): Promise<void> {
     try {
-      const result = await chrome.storage.local.get('translationEnabled')
-      if (result.translationEnabled !== undefined) {
-        translationEnabled = result.translationEnabled
+      const result = await chrome.storage.local.get(TRANSLATION_MODE_KEY)
+      if (result.translationMode === 'normal' || result.translationMode === 'focus') {
+        currentTranslationMode = result.translationMode
+        console.log('[Madoka Content] 加载翻译模式:', currentTranslationMode)
       }
     } catch (e) {
-      console.log('[Madoka Content] 加载翻译状态失败:', e)
+      console.log('[Madoka Content] 加载翻译模式失败:', e)
     }
   }
 
-  // 监听快捷键 Alt+T
+  // 监听快捷键 Alt+T 切换模式
   function setupTranslationShortcut(): void {
     document.addEventListener('keydown', (e: KeyboardEvent) => {
-      // Alt+T 切换翻译功能
+      // Alt+T 切换翻译模式
       if (e.altKey && e.key === 't') {
         e.preventDefault() // 阻止默认行为
-        translationEnabled = !translationEnabled
+
+        // 切换模式
+        currentTranslationMode = currentTranslationMode === 'normal' ? 'focus' : 'normal'
 
         // 保存状态
-        chrome.storage.local.set({ translationEnabled }).catch((err) => {
-          console.log('[Madoka Content] 保存翻译状态失败:', err)
+        chrome.storage.local.set({ [TRANSLATION_MODE_KEY]: currentTranslationMode }).catch((err) => {
+          console.log('[Madoka Content] 保存翻译模式失败:', err)
         })
 
         // 显示状态提示
-        showTranslationStatus(translationEnabled ? '划词翻译已启用' : '划词翻译已禁用')
+        const modeText = currentTranslationMode === 'normal' ? '常态模式：点击翻译' : '专注模式：直接翻译'
+        showTranslationStatus(modeText)
 
-        console.log('[Madoka Content] 划词翻译状态:', translationEnabled ? '启用' : '禁用')
+        console.log('[Madoka Content] 划词翻译模式:', currentTranslationMode)
       }
     })
   }
@@ -352,14 +365,118 @@ if (window.top !== window.self) {
     }
   }
 
+  // 存储待翻译的文本和位置（用于常态模式）
+  let pendingSelection: { text: string; rect: DOMRect } | null = null
+
+  /**
+   * 执行翻译
+   * @param text - 要翻译的文本
+   * @param rect - 选中文本的位置信息
+   */
+  function performTranslation(text: string, rect?: DOMRect): void {
+    // 清除文本选择，防止重复触发翻译
+    window.getSelection()?.removeAllRanges()
+
+    const textToTranslate = text.length > MAX_TRANSLATE_LENGTH
+      ? text.substring(0, MAX_TRANSLATE_LENGTH)
+      : text
+
+    const popup = getTranslationPopup()
+    popup.show({
+      originalText: textToTranslate,
+      isLoading: true,
+      rect,
+    })
+
+    // 检查扩展上下文是否有效
+    if (!isExtensionContextValid()) {
+      popup.updateContent({
+        originalText: textToTranslate,
+        error: '扩展已更新，请刷新页面后重试',
+      })
+      return
+    }
+
+    const langpair = /[\u4e00-\u9fff]/.test(textToTranslate) ? 'zh|en' : 'en|zh'
+
+    // 添加超时处理
+    let timeoutId: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      timeoutId = null
+      popup.updateContent({
+        originalText: textToTranslate,
+        error: '翻译请求超时，请重试',
+      })
+    }, 15000) // 15秒超时
+
+    // 使用 try-catch 包装 sendMessage，捕获同步错误（如 Extension context invalidated）
+    try {
+      chrome.runtime.sendMessage(
+        { action: 'translate', text: textToTranslate, langpair },
+        (response: { success?: boolean; translatedText?: string; error?: string } | undefined) => {
+          // 清除超时定时器
+          if (timeoutId) {
+            clearTimeout(timeoutId)
+            timeoutId = null
+          }
+
+          // 检查扩展上下文是否失效
+          if (chrome.runtime.lastError) {
+            const errorMsg = chrome.runtime.lastError.message || ''
+            if (errorMsg.includes('Extension context invalidated') || errorMsg.includes('context invalidated')) {
+              popup.updateContent({
+                originalText: textToTranslate,
+                error: '扩展已更新，请刷新页面后重试',
+              })
+            } else {
+              popup.updateContent({
+                originalText: textToTranslate,
+                error: errorMsg || '翻译请求失败',
+              })
+            }
+            return
+          }
+          if (response?.success && response.translatedText) {
+            popup.updateContent({
+              originalText: textToTranslate,
+              translatedText: response.translatedText,
+            })
+          } else {
+            popup.updateContent({
+              originalText: textToTranslate,
+              error: response?.error || '翻译失败',
+            })
+          }
+        }
+      )
+    } catch (e) {
+      // 捕获同步错误（如 Extension context invalidated）
+      if (timeoutId) {
+        clearTimeout(timeoutId)
+        timeoutId = null
+      }
+
+      const errorMsg = (e as Error).message || ''
+      if (errorMsg.includes('Extension context invalidated') || errorMsg.includes('context invalidated')) {
+        popup.updateContent({
+          originalText: textToTranslate,
+          error: '扩展已更新，请刷新页面后重试',
+        })
+      } else {
+        popup.updateContent({
+          originalText: textToTranslate,
+          error: '翻译请求失败: ' + errorMsg,
+        })
+      }
+    }
+  }
+
   function setupSelectionTranslate(): void {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
     document.addEventListener('mouseup', (e: MouseEvent) => {
-      // 如果翻译功能被禁用，直接返回
-      if (!translationEnabled) return
-
+      // 只处理左键点击
       if (e.button !== 0) return
+
       const target = e.target as Element
       if (target?.closest?.('#madoka-translation-popup') || target?.closest?.('#madoka-translation-overlay')) {
         return
@@ -378,101 +495,33 @@ if (window.top !== window.self) {
         const text = selection?.toString()?.trim()
         if (!text || text.length === 0) return
 
-        const textToTranslate = text.length > MAX_TRANSLATE_LENGTH
-          ? text.substring(0, MAX_TRANSLATE_LENGTH)
-          : text
-
+        // 获取选中文本的位置
         let rect: DOMRect | undefined
         if (selection?.rangeCount) {
           rect = selection.getRangeAt(0).getBoundingClientRect()
         }
 
-        const popup = getTranslationPopup()
-        popup.show({
-          originalText: textToTranslate,
-          isLoading: true,
-          rect,
-        })
-
-        // 检查扩展上下文是否有效
-        if (!isExtensionContextValid()) {
-          popup.updateContent({
-            originalText: textToTranslate,
-            error: '扩展已更新，请刷新页面后重试',
-          })
-          return
-        }
-
-        const langpair = /[\u4e00-\u9fff]/.test(textToTranslate) ? 'zh|en' : 'en|zh'
-
-        // 添加超时处理
-        let timeoutId: ReturnType<typeof setTimeout> | null = setTimeout(() => {
-          timeoutId = null
-          popup.updateContent({
-            originalText: textToTranslate,
-            error: '翻译请求超时，请重试',
-          })
-        }, 15000) // 15秒超时
-
-        // 使用 try-catch 包装 sendMessage，捕获同步错误（如 Extension context invalidated）
-        try {
-          chrome.runtime.sendMessage(
-            { action: 'translate', text: textToTranslate, langpair },
-            (response: { success?: boolean; translatedText?: string; error?: string } | undefined) => {
-              // 清除超时定时器
-              if (timeoutId) {
-                clearTimeout(timeoutId)
-                timeoutId = null
+        if (currentTranslationMode === 'normal') {
+          // 常态模式：显示翻译按钮
+          pendingSelection = { text, rect: rect || new DOMRect(e.clientX, e.clientY, 0, 0) }
+          const translateBtn = getTranslateButton()
+          translateBtn.show({
+            x: e.clientX,
+            y: e.clientY,
+            onClick: () => {
+              // 点击按钮后执行翻译
+              if (pendingSelection) {
+                performTranslation(pendingSelection.text, pendingSelection.rect)
+                pendingSelection = null
               }
-
-              // 检查扩展上下文是否失效
-              if (chrome.runtime.lastError) {
-                const errorMsg = chrome.runtime.lastError.message || ''
-                if (errorMsg.includes('Extension context invalidated') || errorMsg.includes('context invalidated')) {
-                  popup.updateContent({
-                    originalText: textToTranslate,
-                    error: '扩展已更新，请刷新页面后重试',
-                  })
-                } else {
-                  popup.updateContent({
-                    originalText: textToTranslate,
-                    error: errorMsg || '翻译请求失败',
-                  })
-                }
-                return
-              }
-              if (response?.success && response.translatedText) {
-                popup.updateContent({
-                  originalText: textToTranslate,
-                  translatedText: response.translatedText,
-                })
-              } else {
-                popup.updateContent({
-                  originalText: textToTranslate,
-                  error: response?.error || '翻译失败',
-                })
-              }
+            },
+            onDismiss: () => {
+              pendingSelection = null
             }
-          )
-        } catch (e) {
-          // 捕获同步错误（如 Extension context invalidated）
-          if (timeoutId) {
-            clearTimeout(timeoutId)
-            timeoutId = null
-          }
-
-          const errorMsg = (e as Error).message || ''
-          if (errorMsg.includes('Extension context invalidated') || errorMsg.includes('context invalidated')) {
-            popup.updateContent({
-              originalText: textToTranslate,
-              error: '扩展已更新，请刷新页面后重试',
-            })
-          } else {
-            popup.updateContent({
-              originalText: textToTranslate,
-              error: '翻译请求失败: ' + errorMsg,
-            })
-          }
+          })
+        } else {
+          // 专注模式：直接翻译
+          performTranslation(text, rect)
         }
       }, TRANSLATE_DEBOUNCE_MS)
     })
@@ -483,8 +532,8 @@ if (window.top !== window.self) {
     // 首先初始化 PDF 处理（显示弹窗提示）
     initPdfHandler()
 
-    // 加载翻译状态
-    await loadTranslationState()
+    // 加载翻译模式
+    await loadTranslationMode()
 
     // 设置快捷键监听
     setupTranslationShortcut()
@@ -493,9 +542,9 @@ if (window.top !== window.self) {
     setupSelectionTranslate()
 
     if (isPdfViewerPage()) {
-      console.log('[Madoka Content] PDF 查看器划词翻译已启用，按 Alt+T 可切换')
+      console.log('[Madoka Content] PDF 查看器划词翻译已启用，当前模式:', currentTranslationMode, '按 Alt+T 可切换')
     } else {
-      console.log('[Madoka Content] 划词翻译已启用，按 Alt+T 可切换')
+      console.log('[Madoka Content] 划词翻译已启用，当前模式:', currentTranslationMode, '按 Alt+T 可切换')
     }
   }
 

@@ -131,13 +131,13 @@ export function Message({ message }: MessageProps) {
       {/* Message content */}
       <motion.div
         className={`
-          max-w-[85%] rounded-2xl px-4 py-3 text-sm relative overflow-hidden
-          ${isUser 
-            ? 'message-user rounded-br-md' 
+          ${isUser
+            ? 'max-w-[85%] message-user rounded-br-md'
             : isSystem
-              ? 'message-system rounded-lg'
-              : 'message-assistant rounded-bl-md'
+              ? 'max-w-[85%] message-system rounded-lg'
+              : 'w-full message-assistant rounded-bl-md'
           }
+          rounded-2xl px-4 py-3 text-sm relative overflow-hidden
           ${isStreaming ? 'min-h-[2.5rem]' : ''}
         `}
         onClick={(e) => e.stopPropagation()}

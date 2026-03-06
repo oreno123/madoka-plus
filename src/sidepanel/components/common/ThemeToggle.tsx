@@ -121,7 +121,7 @@ export function ThemeToggleSwitch() {
   const themes: Theme[] = ["light", "dark", "cyber", "neon"];
 
   return (
-    <div className="flex items-center gap-1 p-0.5 rounded-full bg-[var(--bg-tertiary)] border border-[var(--border-primary)]">
+    <div className="flex items-center gap-1 p-0.5 rounded-full bg-gradient-to-r from-[var(--bg-tertiary)] to-[var(--bg-secondary)] border border-[var(--border-primary)]">
       {themes.map((theme) => (
         <button
           key={theme}
@@ -130,8 +130,8 @@ export function ThemeToggleSwitch() {
             relative w-7 h-7 rounded-full flex items-center justify-center transition-all
             ${
               currentTheme === theme
-                ? "bg-[var(--accent-primary)] text-white shadow-neon-pink"
-                : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                ? "bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white shadow-[0_0_10px_rgba(var(--accent-primary-rgb,59,130,246),0.5)]"
+                : "text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-gradient-to-r from-[var(--bg-tertiary)] to-[var(--bg-secondary)]"
             }
           `}
           title={THEME_NAMES[theme]}
@@ -161,7 +161,7 @@ export function ThemeSelector() {
             flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all
             ${
               currentTheme === theme
-                ? "bg-[var(--accent-primary)] text-white"
+                ? "bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white shadow-inner shadow-black/10"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             }
           `}
