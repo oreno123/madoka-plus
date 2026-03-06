@@ -3,65 +3,77 @@
  * Handles chat logic with smart search, auto page reading, and GitHub repo search
  */
 
-import { useCallback } from 'react'
-import { useChatContext } from '../context/ChatContext'
-import { getActiveTab, sendGitHubSearch } from '../../shared/messaging'
+import { useCallback } from "react";
+import { useChatContext } from "../context/ChatContext";
+import { getActiveTab, sendGitHubSearch } from "../../shared/messaging";
 
-const GITHUB_CMD_PREFIX = /^\/(github|find|找项目)\s+/i
+const GITHUB_CMD_PREFIX = /^\/(github|find|找项目)\s+/i;
 
 export function useChat() {
-  const { state, addMessage, startResponse, finishResponse, dispatch, mode, pageContent, activeConversation } = useChatContext()
-  const selectedBlocks = activeConversation?.selectedBlocks || []
+  const {
+    state,
+    addMessage,
+    startResponse,
+    finishResponse,
+    dispatch,
+    mode,
+    pageContent,
+    activeConversation,
+  } = useChatContext();
+  const selectedBlocks = activeConversation?.selectedBlocks || [];
 
   const sendMessage = useCallback(
     async (content: string) => {
-      if (!content.trim() || state.isResponding) return
+      if (!content.trim() || state.isResponding) return;
 
-      const trimmed = content.trim()
-      const githubMatch = trimmed.match(GITHUB_CMD_PREFIX)
-      const isGitHubSearch = !!githubMatch
-      const userQuery = isGitHubSearch ? trimmed.replace(GITHUB_CMD_PREFIX, '').trim() : ''
+      const trimmed = content.trim();
+      const githubMatch = trimmed.match(GITHUB_CMD_PREFIX);
+      const isGitHubSearch = !!githubMatch;
+      const userQuery = isGitHubSearch
+        ? trimmed.replace(GITHUB_CMD_PREFIX, "").trim()
+        : "";
 
       // GitHub 找项目：仅调用 handleGitHubSearch，不产生对话流式回复
       if (isGitHubSearch) {
-        addMessage({ role: 'user', content })
-        dispatch({ type: 'SET_STATUS', payload: 'responding' })
-        startResponse()
+        addMessage({ role: "user", content });
+        dispatch({ type: "SET_STATUS", payload: "responding" });
+        startResponse();
         if (!userQuery) {
-          finishResponse('请输入要搜索的项目描述，例如：Python 异步 Web 框架')
-          return
+          finishResponse("请输入要搜索的项目描述，例如：Python 异步 Web 框架");
+          return;
         }
         try {
-          const res = await sendGitHubSearch(userQuery)
+          const res = await sendGitHubSearch(userQuery);
           if (res.success && res.items?.length) {
-            finishResponse(`找到以下项目（搜索串: ${res.query}）：`, res.items)
+            finishResponse(`找到以下项目（搜索串: ${res.query}）：`, res.items);
           } else {
-            finishResponse(res.error ? `搜索失败: ${res.error}` : '未找到相关项目')
+            finishResponse(
+              res.error ? `搜索失败: ${res.error}` : "未找到相关项目",
+            );
           }
         } catch (e) {
-          finishResponse(`请求失败: ${(e as Error).message}`)
+          finishResponse(`请求失败: ${(e as Error).message}`);
         }
-        return
+        return;
       }
 
-      // Check if force search
-      const forceSearch = trimmed.startsWith('/search ') || trimmed.startsWith('/搜索 ')
+      const forceSearch = state.forceSearch;
 
-      addMessage({ role: 'user', content })
-      dispatch({ type: 'SET_STATUS', payload: 'responding' })
-      startResponse()
+      addMessage({ role: "user", content });
+      dispatch({ type: "SET_STATUS", payload: "responding" });
+      startResponse();
 
-      const tab = await getActiveTab()
-      const history = state.conversations
-        .find(c => c.id === state.activeConversationId)
-        ?.messages
-        .filter((m) => m.role !== 'system')
-        .map((m) => ({ role: m.role, content: m.content })) || []
+      const tab = await getActiveTab();
+      const history =
+        state.conversations
+          .find((c) => c.id === state.activeConversationId)
+          ?.messages.filter((m) => m.role !== "system")
+          .map((m) => ({ role: m.role, content: m.content })) || [];
 
-      const useSmartChat = mode === 'chat'
+      const useSmartChat = mode === "chat";
 
       chrome.runtime.sendMessage({
-        action: useSmartChat ? 'smartChat' : 'chat',
+        action: useSmartChat ? "smartChat" : "chat",
         message: content,
         history,
         forceSearch,
@@ -70,19 +82,31 @@ export function useChat() {
         tabId: tab?.id,
         autoReadPage: useSmartChat && !pageContent,
         selectedBlocks,
-      })
+      });
+
+      if (forceSearch) {
+        dispatch({ type: "SET_FORCE_SEARCH", payload: false });
+      }
 
       if (pageContent) {
-        dispatch({ type: 'SET_PAGE_CONTENT', payload: null })
+        dispatch({ type: "SET_PAGE_CONTENT", payload: null });
       }
     },
-    [state, addMessage, startResponse, finishResponse, dispatch, mode, pageContent]
-  )
+    [
+      state,
+      addMessage,
+      startResponse,
+      finishResponse,
+      dispatch,
+      mode,
+      pageContent,
+    ],
+  );
 
   return {
     sendMessage,
     isResponding: state.isResponding,
     status: state.status,
     searchStatus: state.searchStatus,
-  }
+  };
 }
