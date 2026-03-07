@@ -16,8 +16,9 @@ import { PromptTemplateManager } from './PromptTemplateManager'
 import { BlockSelector } from '../BlockSelector'
 import { ConversationSelector } from '../ConversationSelector'
 // import { PdfTranslator } from '../PdfTranslator' // 暂时隐藏 PDF 翻译功能
-import { sendToBackground } from '../../../shared/messaging'
+import { onBackgroundMessage } from '../../../shared/messaging'
 import type { AnyContextRef } from '../../../shared/context-types'
+import type { BackgroundMessage } from '../../../shared/types'
 
 export function Composer() {
   const {
@@ -298,42 +299,45 @@ export function Composer() {
     ],
   );
 
-  // 优化提示词
-  const handleOptimizePrompt = useCallback(async () => {
+  // 优化提示词（流式输出）
+  const handleOptimizePrompt = useCallback(() => {
     if (!input.trim() || isOptimizing || isResponding) return;
 
     setIsOptimizing(true);
 
-    try {
-      const response = await sendToBackground<{
-        success: boolean;
-        data?: string;
-        error?: string;
-      }>({
-        action: "optimizePrompt",
-        input: input.trim(),
-        systemPrompt: activeTemplate.content, // 使用当前选中的模板
-      });
+    chrome.runtime.sendMessage({
+      action: "optimizePrompt",
+      input: input.trim(),
+      systemPrompt: activeTemplate.content,
+    });
 
-      if (response.success && response.data) {
-        setInput(response.data);
-        // 触发高度调整
-        setTimeout(() => {
-          if (textareaRef.current) {
-            textareaRef.current.style.height = "auto";
-            textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`;
-          }
-        }, 0);
-      } else {
-        console.error("[Composer] Failed to optimize prompt:", response.error);
-      }
-    } catch (e) {
-      console.error("[Composer] Optimize prompt error:", e);
-    } finally {
-      setIsOptimizing(false);
-      textareaRef.current?.focus();
-    }
+    textareaRef.current?.focus();
   }, [input, isOptimizing, isResponding, activeTemplate.content]);
+
+  // 监听提示词优化流式结果
+  useEffect(() => {
+    const unsubscribe = onBackgroundMessage((message: BackgroundMessage) => {
+      if (message.action === "optimizePromptChunk") {
+        setInput(message.content);
+      }
+      if (message.action === "optimizePromptEnd") {
+        setIsOptimizing(false);
+        if (message.error) {
+          showToast(message.error, "error");
+        } else if (message.content) {
+          setInput(message.content);
+          setTimeout(() => {
+            if (textareaRef.current) {
+              textareaRef.current.style.height = "auto";
+              textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`;
+            }
+          }, 0);
+        }
+        textareaRef.current?.focus();
+      }
+    });
+    return unsubscribe;
+  }, [showToast]);
 
   // 选择模板
   const handleSelectTemplate = useCallback(

@@ -17,8 +17,8 @@ import {
   handleChat,
   callTongyiAPI,
   condenseQuestion,
-  callTongyiAPIForOptimize,
 } from "./api";
+import { DEFAULT_OPTIMIZER_SYSTEM_CONTENT } from "../shared/prompt-templates";
 import {
   getAllTabs,
   searchTabs,
@@ -79,6 +79,25 @@ async function sendToContentScript<T>(
       }
     });
   });
+}
+
+/**
+ * 从 LLM 输出中提取提示词优化内容，去除 ```markdown 代码块包装
+ * 支持流式输出中未闭合的代码块（仅去除开头前缀）
+ */
+function stripOptimizeOutputCodeBlock(content: string): string {
+  const trimmed = content.trim();
+  // 完整代码块：提取内部内容
+  const fullMatch = trimmed.match(/^```(?:markdown)?\s*\n?([\s\S]*?)```\s*$/);
+  if (fullMatch) {
+    return fullMatch[1].trim();
+  }
+  // 流式输出中：去除开头的 ```markdown 或 ```
+  const prefixMatch = trimmed.match(/^```(?:markdown)?\s*\n?/);
+  if (prefixMatch) {
+    return trimmed.slice(prefixMatch[0].length).trim();
+  }
+  return trimmed;
 }
 
 /**
@@ -429,27 +448,46 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
-  // ============ Prompt Optimization ============
+  // ============ Prompt Optimization (streaming) ============
 
   if (request.action === "optimizePrompt") {
+    const userInput = request.input as string;
+    const systemPrompt = request.systemPrompt as string | undefined;
+
+    if (!userInput || !userInput.trim()) {
+      sendResponse({ success: false, error: "Input is empty" });
+      return true;
+    }
+
+    const sendToUI = (message: Record<string, unknown>) => {
+      chrome.runtime.sendMessage(message).catch(() => {});
+    };
+
     (async () => {
       try {
-        const userInput = request.input as string;
-        const systemPrompt = request.systemPrompt as string | undefined;
+        const messages = [
+          {
+            role: "system" as const,
+            content: systemPrompt || DEFAULT_OPTIMIZER_SYSTEM_CONTENT,
+          },
+          { role: "user" as const, content: userInput.trim() },
+        ];
 
-        if (!userInput || !userInput.trim()) {
-          sendResponse({ success: false, error: "Input is empty" });
-          return;
-        }
+        const fullContent = await callTongyiAPI(messages, (_chunk, content) => {
+          const displayContent = stripOptimizeOutputCodeBlock(content);
+          sendToUI({ action: "optimizePromptChunk", content: displayContent });
+        });
 
-        const optimizedPrompt = await callTongyiAPIForOptimize(
-          userInput,
-          systemPrompt,
-        );
-        sendResponse({ success: true, data: optimizedPrompt });
+        const finalContent = stripOptimizeOutputCodeBlock(fullContent);
+
+        sendToUI({ action: "optimizePromptEnd", content: finalContent });
       } catch (e) {
         console.error("[Madoka BG] Failed to optimize prompt:", e);
-        sendResponse({ success: false, error: (e as Error).message });
+        sendToUI({
+          action: "optimizePromptEnd",
+          content: "",
+          error: (e as Error).message,
+        });
       }
     })();
     return true;

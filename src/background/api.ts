@@ -11,6 +11,7 @@ import {
   CONDENSE_MAX_HISTORY_TURNS,
   CONDENSE_FOLLOW_UP_MAX_LEN,
 } from '../shared/constants'
+import { DEFAULT_OPTIMIZER_SYSTEM_CONTENT } from '../shared/prompt-templates'
 import { getConfig } from './config'
 
 interface ChatMessage {
@@ -481,49 +482,6 @@ export async function condenseQuestion(
 // ============ Prompt Optimization ============
 
 /**
- * System prompt for optimizing user prompts (CO-STAR framework)
- */
-const PROMPT_OPTIMIZER_SYSTEM = [
-  '# Role',
-  'You are an Expert Prompt Architect. You specialize in creating "Structured Prompts" that maximize LLM reasoning capabilities.',
-  '',
-  '# Task',
-  'Your task is to take the user\'s raw input and transform it into a professional, structured prompt following the "CO-STAR" framework (Context, Objective, Style, Tone, Audience, Response).',
-  '',
-  '# Workflow',
-  '1. **Analyze**: Understand the user\'s core intent.',
-  '2. **Expand**: Fill in missing details (Who is the audience? What is the format? What is the goal?).',
-  '3. **Structure**: Organize the prompt using clear Markdown headers.',
-  '',
-  '# The Output Structure',
-  'You must output the result in a code block containing the following sections:',
-  '',
-  '```markdown',
-  '# Role',
-  '[Define the expert persona]',
-  '',
-  '# Context',
-  '[Describe the background and situation]',
-  '',
-  '# Task',
-  '[Step-by-step instructions on what needs to be done]',
-  '',
-  '# Constraints & Rules',
-  '- [Rule 1]',
-  '- [Rule 2]',
-  '',
-  '# Output Format',
-  '[Specific format requirements, e.g., JSON, table, detailed report]',
-  '```',
-  '',
-  '# Constraints',
-  '- DO NOT execute the user\'s request. Only rewrite the prompt.',
-  '- Maintain the user\'s original language (Chinese input -> Chinese prompt, English input -> English prompt).',
-  '- If the user\'s input is too vague, make reasonable assumptions to enhance the prompt quality, but mark them as [Assumptions].',
-  '- Output ONLY the optimized prompt in the markdown code block, no additional explanations.',
-].join('\n')
-
-/**
  * Call Tongyi API for prompt optimization (non-streaming)
  * @param userInput - The user's input to optimize
  * @param systemPrompt - Optional custom system prompt (uses default if not provided)
@@ -536,7 +494,7 @@ export async function callTongyiAPIForOptimize(userInput: string, systemPrompt?:
   }
 
   const messages: ChatMessage[] = [
-    { role: 'system', content: systemPrompt || PROMPT_OPTIMIZER_SYSTEM },
+    { role: 'system', content: systemPrompt || DEFAULT_OPTIMIZER_SYSTEM_CONTENT },
     { role: 'user', content: userInput },
   ]
 
@@ -559,12 +517,23 @@ export async function callTongyiAPIForOptimize(userInput: string, systemPrompt?:
   }
 
   const json = await response.json()
-  const content = json.choices?.[0]?.message?.content || ''
 
-  // Extract content from markdown code block if present
-  const codeBlockMatch = content.match(/```(?:markdown)?\n?([\s\S]*?)```/)
+  // 检查 API 返回的错误
+  if (json.error) {
+    const errMsg = typeof json.error === 'string' ? json.error : json.error?.message || JSON.stringify(json.error)
+    throw new Error(errMsg)
+  }
+
+  const content = json.choices?.[0]?.message?.content ?? ''
+  if (!content || typeof content !== 'string') {
+    throw new Error('API 返回内容为空或格式异常')
+  }
+
+  // 提取 markdown 代码块内容（支持 ```markdown 或 ``` 包裹）
+  const codeBlockMatch = content.match(/```(?:markdown)?\s*\n?([\s\S]*?)```/)
   if (codeBlockMatch) {
-    return codeBlockMatch[1].trim()
+    const extracted = codeBlockMatch[1].trim()
+    return extracted || content.trim()
   }
 
   return content.trim()

@@ -50,7 +50,7 @@ export function PromptTemplateManager({
       setLocalContent(selectedTemplate.content)
       setSaveStatus('saved')
     }
-  }, [selectedTemplate?.id])
+  }, [selectedTemplate])
 
   // 打开时同步激活模板
   useEffect(() => {

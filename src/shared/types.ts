@@ -172,10 +172,24 @@ export interface ShowLinkSummaryInSidepanelMessage {
   linkText?: string;
 }
 
+// 提示词优化流式消息
+export interface OptimizePromptChunkMessage {
+  action: "optimizePromptChunk";
+  content: string;
+}
+
+export interface OptimizePromptEndMessage {
+  action: "optimizePromptEnd";
+  content: string;
+  error?: string;
+}
+
 export type BackgroundMessage =
   | StreamChunkMessage
   | StreamEndMessage
   | SearchResultsMessage
   | StatusMessage
   | ErrorMessage
-  | ShowLinkSummaryInSidepanelMessage;
+  | ShowLinkSummaryInSidepanelMessage
+  | OptimizePromptChunkMessage
+  | OptimizePromptEndMessage;
