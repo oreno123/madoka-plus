@@ -106,6 +106,7 @@ interface AppState {
   searchStatus: string | null;
   currentEngine: SearchEngine;
   forceSearch: boolean;
+  forceGitHubSearch: boolean;
 
   // Link Summary state
   linkSummary: LinkSummaryState | null;
@@ -149,6 +150,7 @@ const initialState: AppState = {
   searchStatus: null,
   currentEngine: "bing",
   forceSearch: false,
+  forceGitHubSearch: false,
   linkSummary: null,
 };
 
@@ -177,7 +179,9 @@ type AppAction =
   | { type: "CLEAR_MESSAGES" }
   | {
       type: "FINISH_RESPONSE";
-      payload: string | { content: string; githubItems?: GitHubRepoItem[] };
+      payload: 
+      | string
+      | { content: string; githubItems?: GitHubRepoItem[]; messageId?: string };
     }
   // UI actions
   | { type: "SET_THEME"; payload: Theme }
@@ -189,6 +193,7 @@ type AppAction =
   | { type: "SET_PAGE_CONTENT"; payload: PageContent | null }
   | { type: "SET_SEARCH_STATUS"; payload: string | null }
   | { type: "SET_FORCE_SEARCH"; payload: boolean }
+  | { type: "SET_FORCE_GITHUB_SEARCH"; payload: boolean }
   // Agent actions
   | { type: "SET_AGENT_MODE"; payload: boolean }
   | { type: "SET_ACTION_SPACE"; payload: ActionSpace | null }
@@ -354,24 +359,30 @@ function appReducer(state: AppState, action: AppAction): AppState {
       const content = typeof payload === "string" ? payload : payload.content;
       const githubItems =
         typeof payload === "object" ? payload.githubItems : undefined;
+      const targetId =
+        typeof payload === "object" ? payload.messageId : undefined;
       return {
         ...updateActiveConversation(state, (conv) => ({
-          ...conv,
-          messages: conv.messages.map((msg) =>
-            msg.isStreaming
-              ? {
-                  ...msg,
-                  content,
-                  ...(githubItems != null && { githubItems }),
-                  isStreaming: false,
-                }
-              : msg,
-          ),
-        })),
-        status: "idle",
-        isResponding: false,
-        searchStatus: null,
-        forceSearch: false,
+    ...conv,
+    messages: conv.messages.map((msg) => {
+      const shouldFinish = targetId
+        ? msg.id === targetId && msg.isStreaming
+        : msg.isStreaming;
+      return shouldFinish
+        ? {
+            ...msg,
+            content,
+            ...(githubItems != null && { githubItems }), // 条件注入 githubItems
+            isStreaming: false, // 结束流状态
+          }
+        : msg; // 保持原样
+    }),
+  })),
+  status: "idle", // 通用状态重置
+  isResponding: false,
+  searchStatus: null,
+  forceSearch: false,
+  forceGitHubSearch: false, // 确保保留此字段（来自第一段代码）
       };
     }
 
@@ -411,7 +422,18 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, searchStatus: action.payload };
 
     case "SET_FORCE_SEARCH":
-      return { ...state, forceSearch: action.payload };
+      return {
+        ...state,
+        forceSearch: action.payload,
+        forceGitHubSearch: action.payload ? false : state.forceGitHubSearch,
+      };
+
+    case "SET_FORCE_GITHUB_SEARCH":
+      return {
+        ...state,
+        forceGitHubSearch: action.payload,
+        forceSearch: action.payload ? false : state.forceSearch,
+      };
 
     // Agent actions
     case "SET_AGENT_MODE":
@@ -622,6 +644,7 @@ interface ChatContextType {
   setEngine: (engine: SearchEngine) => void;
   startResponse: () => string;
   finishResponse: (content: string, githubItems?: GitHubRepoItem[]) => void;
+  stopResponse: () => void;
   setSearchResults: (messageId: string, results: SearchResult[]) => void;
 
   // Agent methods
@@ -655,6 +678,7 @@ const ChatContext = createContext<ChatContextType | null>(null);
 export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(appReducer, initialState);
   const currentAssistantId = useRef<string | null>(null);
+  const responseGeneration = useRef(0);
   const initialized = useRef(false);
 
   // Convenience getters
@@ -725,18 +749,43 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
   // ============ Conversation Methods ============
 
+  const abortCurrentIfResponding = useCallback(() => {
+    const assistantId = currentAssistantId.current;
+    if (!assistantId) return;
+    responseGeneration.current += 1;
+    chrome.runtime.sendMessage({ action: "abortChat" }).catch(() => {});
+    currentAssistantId.current = null;
+    dispatch({
+      type: "FINISH_RESPONSE",
+      payload: { content: "*(已停止生成)*", messageId: assistantId },
+    });
+  }, []);
+
   const createNewConversation = useCallback(
     (newMode: AppMode = "chat"): string => {
+      abortCurrentIfResponding();
+
+      const active = state.conversations.find(
+        (c) => c.id === state.activeConversationId,
+      );
+      if (active && active.messages.length === 0 && active.mode === newMode) {
+        return active.id;
+      }
+
       const conv = createConversation(newMode);
       dispatch({ type: "ADD_CONVERSATION", payload: conv });
       return conv.id;
     },
-    [],
+    [state.conversations, state.activeConversationId, abortCurrentIfResponding],
   );
 
-  const switchConversation = useCallback((id: string) => {
-    dispatch({ type: "SET_ACTIVE_CONVERSATION", payload: id });
-  }, []);
+  const switchConversation = useCallback(
+    (id: string) => {
+      abortCurrentIfResponding();
+      dispatch({ type: "SET_ACTIVE_CONVERSATION", payload: id });
+    },
+    [abortCurrentIfResponding],
+  );
 
   const deleteConversation = useCallback((id: string) => {
     dispatch({ type: "DELETE_CONVERSATION", payload: id });
@@ -788,6 +837,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startResponse = useCallback((): string => {
+    responseGeneration.current += 1;
     const id = addMessage({
       role: "assistant",
       content: "",
@@ -800,14 +850,47 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
   const finishResponse = useCallback(
     (content: string, githubItems?: GitHubRepoItem[]) => {
+      const messageId = currentAssistantId.current ?? undefined;
       dispatch({
         type: "FINISH_RESPONSE",
-        payload: githubItems != null ? { content, githubItems } : content,
+        payload:
+          githubItems != null
+            ? { content, githubItems, messageId }
+            : { content, messageId },
       });
       currentAssistantId.current = null;
     },
     [],
   );
+
+  const stopResponse = useCallback(() => {
+    responseGeneration.current += 1;
+
+    chrome.runtime.sendMessage({ action: "abortChat" }).catch(() => {});
+
+    const assistantId = currentAssistantId.current;
+    currentAssistantId.current = null;
+
+    if (assistantId) {
+      const conv = state.conversations.find(
+        (c) => c.id === state.activeConversationId,
+      );
+      const streamingMsg = conv?.messages.find(
+        (m) => m.id === assistantId && m.isStreaming,
+      );
+      const currentContent = streamingMsg?.content || "";
+      const stoppedContent = currentContent
+        ? currentContent + "\n\n*(已停止生成)*"
+        : "*(已停止生成)*";
+      dispatch({
+        type: "FINISH_RESPONSE",
+        payload: { content: stoppedContent, messageId: assistantId },
+      });
+    } else {
+      dispatch({ type: "SET_STATUS", payload: "idle" });
+      dispatch({ type: "SET_SEARCH_STATUS", payload: null });
+    }
+  }, [state.conversations, state.activeConversationId]);
 
   const setSearchResults = useCallback(
     (messageId: string, _results: SearchResult[]) => {
@@ -1114,16 +1197,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = onBackgroundMessage((message: BackgroundMessage) => {
       switch (message.action) {
         case "streamChunk":
-          if (currentAssistantId.current) {
-            updateMessage(currentAssistantId.current, message.content);
-          }
+          if (!currentAssistantId.current) break;
+          updateMessage(currentAssistantId.current, message.content);
           break;
 
         case "streamEnd":
+          if (!currentAssistantId.current) break;
           finishResponse(message.content);
           break;
 
         case "searchResults":
+          if (!currentAssistantId.current) break;
           dispatch({
             type: "SET_SEARCH_STATUS",
             payload: `📖 Reading ${message.results.length} results...`,
@@ -1131,10 +1215,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           break;
 
         case "status":
+          if (!currentAssistantId.current) break;
           dispatch({ type: "SET_SEARCH_STATUS", payload: message.message });
           break;
 
         case "error":
+          if (!currentAssistantId.current) break;
           dispatch({ type: "SET_STATUS", payload: "idle" });
           addMessage({
             role: "system",
@@ -1243,6 +1329,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     setEngine,
     startResponse,
     finishResponse,
+    stopResponse,
     setSearchResults,
     extractActionSpace,
     createActionPlan,

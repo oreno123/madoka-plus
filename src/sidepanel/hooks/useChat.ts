@@ -28,14 +28,19 @@ export function useChat() {
 
       const trimmed = content.trim();
       const githubMatch = trimmed.match(GITHUB_CMD_PREFIX);
-      const isGitHubSearch = !!githubMatch;
+      // 通过 state.forceGitHubSearch 或命令前缀判断是否执行 GitHub 搜索
+      const isGitHubSearch = state.forceGitHubSearch || !!githubMatch;
       const userQuery = isGitHubSearch
-        ? trimmed.replace(GITHUB_CMD_PREFIX, "").trim()
+        ? (githubMatch ? trimmed.replace(GITHUB_CMD_PREFIX, "").trim() : trimmed)
         : "";
 
       // GitHub 找项目：仅调用 handleGitHubSearch，不产生对话流式回复（不支持截图）
       if (isGitHubSearch) {
-        addMessage({ role: "user", content });
+        // 显示纯净内容（不含前缀）
+        const displayContent = githubMatch 
+          ? trimmed.replace(GITHUB_CMD_PREFIX, "").trim()
+          : trimmed;
+        addMessage({ role: "user", content: displayContent, images });
         dispatch({ type: "SET_STATUS", payload: "responding" });
         startResponse();
         if (!userQuery) {
@@ -52,8 +57,10 @@ export function useChat() {
             );
           }
         } catch (e) {
-          finishResponse(`请求失败: ${(e as Error).message}`);
+          finishResponse(`请求失败：${(e as Error).message}`);
         }
+        // 搜索完成后重置标志
+        dispatch({ type: "SET_FORCE_GITHUB_SEARCH", payload: false });
         return;
       }
 

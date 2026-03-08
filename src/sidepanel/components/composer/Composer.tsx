@@ -32,6 +32,7 @@ export function Composer() {
     activeConversation,
     dispatch,
     createNewConversation,
+    stopResponse,
     // addMessage, // 暂时隐藏 PDF 翻译功能
   } = useChatContext()
   
@@ -62,13 +63,15 @@ export function Composer() {
   const [attachedImages, setAttachedImages] = useState<string[]>([])
   const [isCapturing, setIsCapturing] = useState(false)
   const [viewingImage, setViewingImage] = useState<string | null>(null)
+   const [conversationSelectorOpen, setConversationSelectorOpen] =
+    useState(false);
   // const [pdfTranslatorOpen, setPdfTranslatorOpen] = useState(false) // 暂时隐藏 PDF 翻译功能
   
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const composerRef = useRef<HTMLDivElement>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
   const templateSelectorRef = useRef<HTMLDivElement>(null)
-
+  const conversationSelectorRef = useRef<HTMLDivElement>(null);
   // 点击外部关闭 picker
   useEffect(() => {
     if (!pickerOpen && !templateSelectorOpen) return;
@@ -95,6 +98,15 @@ export function Composer() {
           return;
         }
         setTemplateSelectorOpen(false);
+      }
+    ;
+
+// Conversation selector
+      if (conversationSelectorOpen) {
+        if (conversationSelectorRef.current?.contains(target)) {
+          return;
+        }
+        setConversationSelectorOpen(false);
       }
     };
 
@@ -274,6 +286,7 @@ export function Composer() {
   const handleSend = useCallback(async () => {
     if ((!input.trim() && attachedImages.length === 0) || isResponding) return;
 
+    // 使用纯净输入内容（不添加前缀）
     const userInput = input.trim() || "请描述或分析这张截图中的内容。";
     const parts: string[] = [];
 
@@ -555,7 +568,29 @@ export function Composer() {
                 <span className="search-indicator" />
               )}
             </button>
-
+            
+            {/* GitHub 搜索按钮（toggle，与联网搜索互斥） */}
+            <button
+              className={`composer-tool-btn ${state.forceGitHubSearch ? "active" : ""}`}
+              onClick={() => {
+                dispatch({
+                  type: "SET_FORCE_GITHUB_SEARCH",
+                  payload: !state.forceGitHubSearch,
+                });
+                textareaRef.current?.focus();
+              }}
+              title={
+                state.forceGitHubSearch
+                  ? "GitHub search enabled"
+                  : "Enable GitHub search"
+              }
+              type="button"
+            >
+              <GitHubIcon />
+              {state.forceGitHubSearch && (
+                <span className="search-indicator" />
+              )}
+            </button>
             {/* PDF 翻译按钮 - 暂时隐藏
             <button
               className="composer-tool-btn"
@@ -653,20 +688,27 @@ export function Composer() {
               )}
             </button>
 
-            {/* 发送按钮 */}
-            <button
-              className="composer-send-btn"
-              onClick={handleSend}
-              disabled={(!input.trim() && attachedImages.length === 0) || isResponding}
-              aria-label="Send message"
-              type="button"
-            >
-              {isResponding ? (
-                <span className="composer-send-spinner" />
-              ) : (
+            {/* 发送 / 停止按钮 */}
+            {isResponding ? (
+              <button
+                className="composer-stop-btn"
+                onClick={stopResponse}
+                aria-label="Stop generating"
+                type="button"
+              >
+                <StopIcon />
+              </button>
+            ) : (
+              <button
+                className="composer-send-btn"
+                onClick={handleSend}
+                disabled={!input.trim()}
+                aria-label="Send message"
+                type="button"
+              >
                 <SendIcon />
-              )}
-            </button>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -836,10 +878,27 @@ function NewChatIcon() {
   );
 }
 
+function GitHubIcon() {
+  return (
+    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
+    </svg>
+  );
+}
+
 function SendIcon() {
   return (
     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
       <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+    </svg>
+  );
+}
+
+
+function StopIcon() {
+  return (
+    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="6" y="6" width="12" height="12" rx="2" />
     </svg>
   );
 }

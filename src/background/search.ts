@@ -15,6 +15,23 @@ import { callTongyiCompletion } from "./githubSearch";
 /** 语气词等用于生成变体 query 时剔除 */
 const FILLERS = /[的得地了着呢吗啊噢哦？?]/g;
 
+/** 当前搜索任务打开的后台标签页 ID 集合 */
+const activeSearchTabIds = new Set<number>();
+
+/**
+ * 关闭所有当前搜索打开的后台标签页（abort 时调用）
+ */
+export function closeAllSearchTabs(): void {
+  const ids = Array.from(activeSearchTabIds);
+  activeSearchTabIds.clear();
+  for (const id of ids) {
+    chrome.tabs.remove(id).catch(() => {});
+  }
+  if (ids.length > 0) {
+    console.log("[Madoka BG] 已关闭搜索标签页:", ids);
+  }
+}
+
 /**
  * 等待标签页加载完成
  */
@@ -123,6 +140,8 @@ export async function performSearchInRealTab(
       url: homepageUrl,
       active: false,
     });
+
+    if (tab.id) activeSearchTabIds.add(tab.id);
 
     // 2. 等待首页加载完成
     await waitForTabLoad(tab.id!);
@@ -318,6 +337,7 @@ export async function performSearchInRealTab(
     };
 
     // 6. 关闭标签页
+    activeSearchTabIds.delete(tab.id!);
     await chrome.tabs.remove(tab.id!);
 
     console.log("[Madoka BG] ✅ 搜索框触发成功");
@@ -336,6 +356,7 @@ export async function performSearchInRealTab(
 
     // 确保关闭标签页
     if (tab?.id) {
+      activeSearchTabIds.delete(tab.id);
       try {
         await chrome.tabs.remove(tab.id);
       } catch {
@@ -353,12 +374,16 @@ export async function performSearchInRealTab(
 export async function fetchPageInRealTab(url: string): Promise<string> {
   console.log("[Madoka BG] 在真实标签页中获取页面:", url);
 
+  let fetchTab: chrome.tabs.Tab | null = null;
   try {
     // 创建后台标签页
-    const tab = await chrome.tabs.create({
+    fetchTab = await chrome.tabs.create({
       url: url,
       active: false,
     });
+
+    const tab = fetchTab;
+    if (tab.id) activeSearchTabIds.add(tab.id);
 
     // 等待页面加载完成
     await new Promise<void>((resolve) => {
@@ -398,12 +423,16 @@ export async function fetchPageInRealTab(url: string): Promise<string> {
     const html = results[0].result as string;
 
     // 关闭标签页
+    activeSearchTabIds.delete(tab.id!);
     await chrome.tabs.remove(tab.id!);
     console.log("[Madoka BG] ✅ 真实标签页获取成功，HTML 长度:", html.length);
 
     return html;
   } catch (e) {
     console.error("[Madoka BG] 真实标签页获取失败:", e);
+    if (fetchTab?.id) {
+      activeSearchTabIds.delete(fetchTab.id);
+    }
     throw e;
   }
 }
