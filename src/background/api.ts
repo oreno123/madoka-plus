@@ -92,13 +92,20 @@ export function buildStructuredMessage(
   return JSON.stringify(messageObj, null, 2)
 }
 
+/** 历史消息格式（支持多模态） */
+export type HistoryMessage = {
+  role: string
+  content: string
+  images?: string[]
+}
+
 /**
  * Handle chat request, build message array
  * @param images - base64 data URLs (data:image/png;base64,...)，用于多模态输入
  */
 export async function handleChat(
   message: string,
-  history: { role: string; content: string }[] = [],
+  history: HistoryMessage[] = [],
   options: {
     pageContent?: string
     searchContext?: SearchContext
@@ -117,9 +124,20 @@ export async function handleChat(
   }
   const messages: ChatMessage[] = [{ role: 'system', content: systemContent }]
 
-  // Add history messages
+  // Add history messages（含图片时使用多模态格式）
   history.forEach((msg) => {
-    messages.push({ role: msg.role as 'user' | 'assistant', content: msg.content })
+    if (msg.role === 'user' && msg.images && msg.images.length > 0) {
+      const contentParts: ContentPart[] = [
+        { type: 'text', text: msg.content },
+        ...msg.images.map((url) => ({
+          type: 'image_url' as const,
+          image_url: { url },
+        })),
+      ]
+      messages.push({ role: 'user', content: contentParts })
+    } else {
+      messages.push({ role: msg.role as 'user' | 'assistant', content: msg.content })
+    }
   })
 
   // Build structured user message
@@ -176,9 +194,10 @@ export async function callTongyiAPI(
   const hasImages = messages.some(
     (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url')
   )
-  const model = (hasImages || useVisionModel) && config.visionModel
-    ? config.visionModel
-    : config.model
+  // 有图片时必须使用视觉模型，避免回退到纯文本模型导致 API 失败
+  const visionModel = config.visionModel?.trim() || 'qwen-vl-plus'
+  const model =
+    hasImages || useVisionModel ? visionModel : config.model
 
   const response = await fetch(config.apiEndpoint, {
     method: 'POST',
@@ -464,8 +483,6 @@ export function shouldSearch(message: string): boolean {
 }
 
 // ============ Condense Question ============
-
-type HistoryMessage = { role: string; content: string }
 
 function formatChatHistory(history: HistoryMessage[]): string {
   if (!Array.isArray(history) || history.length === 0) return ''

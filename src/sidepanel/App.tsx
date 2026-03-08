@@ -154,29 +154,7 @@ function ChatWelcome() {
         Ask anything. Type <kbd className="px-1.5 py-0.5 bg-[var(--bg-tertiary)] rounded text-xs">@</kbd> to reference tabs, bookmarks, or history.
       </p>
 
-      {/* Quick actions */}
-      <div className="flex flex-wrap gap-2 justify-center max-w-md">
-        <QuickPrompt icon="🔍" label="Search the web" prompt="/search " />
-        <QuickPrompt icon="📄" label="Read current page" prompt="Read this page and summarize it" />
-        <QuickPrompt icon="💡" label="Explain this" prompt="Explain what this page is about" />
-      </div>
     </motion.div>
-  )
-}
-
-function QuickPrompt({ icon, label, prompt }: { icon: string; label: string; prompt: string }) {
-  const { addMessage } = useChatContext()
-  
-  return (
-    <button
-      onClick={() => {
-        addMessage({ role: 'user', content: prompt })
-      }}
-      className="flex items-center gap-2 px-3 py-2 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-lg text-sm text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)]/40 hover:bg-gradient-to-r hover:from-[var(--bg-secondary)] hover:to-[var(--accent-primary)]/10 transition-all"
-    >
-      <span>{icon}</span>
-      <span>{label}</span>
-    </button>
   )
 }
 

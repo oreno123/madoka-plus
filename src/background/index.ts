@@ -17,6 +17,7 @@ import {
   handleChat,
   callTongyiAPI,
   condenseQuestion,
+  type HistoryMessage,
 } from "./api";
 import { DEFAULT_OPTIMIZER_SYSTEM_CONTENT } from "../shared/prompt-templates";
 import {
@@ -1000,7 +1001,7 @@ async function handleSmartChatRequest(
   request: {
     message: string;
     images?: string[];
-    history?: { role: string; content: string }[];
+    history?: HistoryMessage[];
     forceSearch?: boolean;
     engine?: SearchEngine;
     pageContent?: string;
@@ -1394,7 +1395,8 @@ async function handleSmartChatRequest(
 async function handleChatRequest(
   request: {
     message: string;
-    history?: { role: string; content: string }[];
+    images?: string[];
+    history?: HistoryMessage[];
     forceSearch?: boolean;
     engine?: SearchEngine;
     pageContent?: string;

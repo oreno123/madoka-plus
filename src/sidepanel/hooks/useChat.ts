@@ -75,7 +75,11 @@ export function useChat() {
         state.conversations
           .find((c) => c.id === state.activeConversationId)
           ?.messages.filter((m) => m.role !== "system")
-          .map((m) => ({ role: m.role, content: m.content })) || [];
+          .map((m) => ({
+            role: m.role,
+            content: m.content,
+            ...(m.role === "user" && m.images?.length ? { images: m.images } : {}),
+          })) || [];
 
       const useSmartChat = mode === "chat";
 
