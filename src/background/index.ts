@@ -64,6 +64,11 @@ async function getActiveTab(): Promise<chrome.tabs.Tab | null> {
 }
 
 /**
+ * 区域截图：存储侧边栏的 sendResponse，等待 content 返回裁剪结果
+ */
+let pendingRegionCaptureResolve: ((response: unknown) => void) | null = null;
+
+/**
  * Send message to Content Script
  */
 async function sendToContentScript<T>(
@@ -109,6 +114,122 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "chat") {
     handleChatRequest(request, sender);
     return true;
+  }
+
+  // ============ 网页划线引用 ============
+  // 由 background 写入 storage，避免 content script 在某些页面无法访问 storage
+  if (request.action === "setCurrentSelection") {
+    const data = request.currentSelection as
+      | { text: string; url: string; title: string }
+      | null;
+    if (data?.text?.trim()) {
+      chrome.storage.session.set({ currentSelection: data });
+    } else {
+      chrome.storage.session.remove("currentSelection");
+    }
+    sendResponse({ ok: true });
+    return true;
+  }
+
+  // ============ 区域截图 ============
+
+  if (request.action === "startRegionCapture") {
+    pendingRegionCaptureResolve = sendResponse;
+    (async () => {
+      try {
+        const [tab] = await chrome.tabs.query({
+          active: true,
+          lastFocusedWindow: true,
+        });
+        if (!tab?.id) {
+          if (pendingRegionCaptureResolve) {
+            pendingRegionCaptureResolve({
+              success: false,
+              error: "无法获取当前标签页",
+            });
+            pendingRegionCaptureResolve = null;
+          }
+          return;
+        }
+        await chrome.tabs.sendMessage(tab.id, { action: "showRegionSelector" });
+      } catch (e) {
+        if (pendingRegionCaptureResolve) {
+          pendingRegionCaptureResolve({
+            success: false,
+            error: (e as Error).message || "截图失败",
+          });
+          pendingRegionCaptureResolve = null;
+        }
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "regionSelected") {
+    const rect = request.rect as {
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+    };
+    const tabId = sender.tab?.id;
+    if (!tabId || !sender.tab?.windowId) {
+      if (pendingRegionCaptureResolve) {
+        pendingRegionCaptureResolve({
+          success: false,
+          error: "无法获取标签页信息",
+        });
+        pendingRegionCaptureResolve = null;
+      }
+      return false;
+    }
+    (async () => {
+      try {
+        const dataUrl = await chrome.tabs.captureVisibleTab(
+          sender.tab!.windowId!,
+          { format: "png" }
+        );
+        await chrome.tabs.sendMessage(tabId, {
+          action: "cropScreenshot",
+          dataUrl,
+          rect,
+        });
+      } catch (e) {
+        if (pendingRegionCaptureResolve) {
+          pendingRegionCaptureResolve({
+            success: false,
+            error: (e as Error).message || "截图失败",
+          });
+          pendingRegionCaptureResolve = null;
+        }
+      }
+    })();
+    return false;
+  }
+
+  if (request.action === "croppedScreenshot") {
+    if (pendingRegionCaptureResolve) {
+      pendingRegionCaptureResolve({
+        success: true,
+        dataUrl: request.dataUrl,
+      });
+      pendingRegionCaptureResolve = null;
+    }
+    return false;
+  }
+
+  if (
+    request.action === "regionSelectorCancelled" ||
+    request.action === "croppedScreenshotError"
+  ) {
+    if (pendingRegionCaptureResolve) {
+      pendingRegionCaptureResolve({
+        success: false,
+        error: request.error || "用户取消",
+      });
+      pendingRegionCaptureResolve = null;
+    }
+    return false;
   }
 
   if (request.action === "smartChat") {
@@ -195,8 +316,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   // 因此只存储问题，由用户点击扩展图标打开侧边栏后自动填入。
 
   if (request.action === "askAI") {
-    const text = request.text as string;
-    if (!text?.trim()) {
+    const text = (request.text as string)?.trim();
+    if (!text) {
       sendResponse({ success: false, error: "原文为空" });
       return true;
     }
@@ -207,6 +328,89 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         sendResponse({ success: true });
       } catch (e) {
         console.error("[Madoka BG] Ask AI failed:", e);
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  // ============ 网页划线引用 ============
+
+  if (request.action === "addHighlightRef") {
+    const text = (request.text as string)?.trim();
+    const url = request.url as string;
+    const title = (request.title as string) || url;
+    if (!text) {
+      sendResponse({ success: false, error: "文本为空" });
+      return true;
+    }
+    (async () => {
+      try {
+        const { webpageHighlightRefs = [] } = await chrome.storage.session.get(
+          "webpageHighlightRefs"
+        );
+        const refs = Array.isArray(webpageHighlightRefs) ? webpageHighlightRefs : [];
+        refs.push({
+          id: `ref-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+          text,
+          url,
+          title,
+          timestamp: Date.now(),
+        });
+        await chrome.storage.session.set({ webpageHighlightRefs: refs });
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "getHighlightRefs") {
+    (async () => {
+      try {
+        const { webpageHighlightRefs = [] } = await chrome.storage.session.get(
+          "webpageHighlightRefs"
+        );
+        sendResponse({
+          success: true,
+          refs: Array.isArray(webpageHighlightRefs) ? webpageHighlightRefs : [],
+        });
+      } catch (e) {
+        sendResponse({ success: false, refs: [], error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "removeHighlightRef") {
+    const id = request.id as string;
+    if (!id) {
+      sendResponse({ success: false });
+      return true;
+    }
+    (async () => {
+      try {
+        const { webpageHighlightRefs = [] } = await chrome.storage.session.get(
+          "webpageHighlightRefs"
+        );
+        const refs = Array.isArray(webpageHighlightRefs) ? webpageHighlightRefs : [];
+        const filtered = refs.filter((r: { id: string }) => r.id !== id);
+        await chrome.storage.session.set({ webpageHighlightRefs: filtered });
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "clearHighlightRefs") {
+    (async () => {
+      try {
+        await chrome.storage.session.remove("webpageHighlightRefs");
+        sendResponse({ success: true });
+      } catch (e) {
         sendResponse({ success: false, error: (e as Error).message });
       }
     })();
@@ -795,6 +999,7 @@ async function handleReadPageRequest(
 async function handleSmartChatRequest(
   request: {
     message: string;
+    images?: string[];
     history?: { role: string; content: string }[];
     forceSearch?: boolean;
     engine?: SearchEngine;
@@ -984,12 +1189,13 @@ async function handleSmartChatRequest(
       console.warn("[Madoka BG] Failed to load memory context:", e);
     }
 
-    // Build messages with context
+    // Build messages with context（含截图时走多模态）
     const messages = await handleChat(request.message, request.history || [], {
       pageContent: pageContent || undefined,
       searchContext: searchContext || undefined,
       memoryContext: memoryContext || undefined,
       requestMemoryTags: shouldRequestMemoryTags,
+      images: request.images,
     });
 
     // Call API with streaming

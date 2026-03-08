@@ -13,6 +13,8 @@ import { getTranslateButton } from './translate-button'
 import { findElementBySelectors, findElementByText } from './selector-generator'
 import { scrollToAndHighlight, clearAllHighlights } from './highlighter'
 import { initPdfHandler, isPdfViewerPage } from './pdf-handler'
+import { showRegionSelector, cropScreenshot } from './region-selector'
+import { showImageViewer, closeImageViewer } from './image-viewer'
 import type { SearchEngine } from '../shared/types'
 import type { ActionParams, ActionStatus } from '../shared/action-types'
 
@@ -272,6 +274,63 @@ if (window.top !== window.self) {
       return true
     }
 
+    // ============ 区域截图 ============
+
+    if (request.action === 'showRegionSelector') {
+      showRegionSelector()
+        .then((rect) => {
+          chrome.runtime.sendMessage({ action: 'regionSelected', rect })
+        })
+        .catch((e: Error) => {
+          chrome.runtime.sendMessage({
+            action: 'regionSelectorCancelled',
+            error: e.message,
+          })
+        })
+      sendResponse({ success: true })
+      return true
+    }
+
+    if (request.action === 'cropScreenshot') {
+      ;(async () => {
+        try {
+          const dataUrl = request.dataUrl as string
+          const rect = request.rect as { left: number; top: number; width: number; height: number }
+          const cropped = await cropScreenshot(dataUrl, rect)
+          chrome.runtime.sendMessage({ action: 'croppedScreenshot', dataUrl: cropped })
+          sendResponse({ success: true })
+        } catch (e) {
+          chrome.runtime.sendMessage({
+            action: 'croppedScreenshotError',
+            error: (e as Error).message,
+          })
+          sendResponse({ success: false, error: (e as Error).message })
+        }
+      })()
+      return true
+    }
+
+    // 显示图片查看器
+    if (request.action === 'showImageViewer') {
+      ;(async () => {
+        try {
+          const imageUrl = request.imageUrl as string
+          showImageViewer(imageUrl)
+          sendResponse({ success: true })
+        } catch (e) {
+          sendResponse({ success: false, error: (e as Error).message })
+        }
+      })()
+      return true
+    }
+
+    // 关闭图片查看器
+    if (request.action === 'closeImageViewer') {
+      closeImageViewer()
+      sendResponse({ success: true })
+      return true
+    }
+
     return false
   })
 
@@ -281,10 +340,10 @@ if (window.top !== window.self) {
   const TRANSLATE_DEBOUNCE_MS = 150
 
   // 翻译模式类型
-  type TranslationMode = 'normal' | 'focus'
+  type TranslationMode = 'normal' | 'focus' | 'disabled'
 
-  // 当前翻译模式（默认专注模式，保持与现有行为一致）
-  let currentTranslationMode: TranslationMode = 'focus'
+  // 当前翻译模式（默认普通模式）
+  let currentTranslationMode: TranslationMode = 'normal'
 
   // 存储键名
   const TRANSLATION_MODE_KEY = 'translationMode'
@@ -321,7 +380,7 @@ if (window.top !== window.self) {
   async function loadTranslationMode(): Promise<void> {
     try {
       const result = await chrome.storage.local.get(TRANSLATION_MODE_KEY)
-      if (result.translationMode === 'normal' || result.translationMode === 'focus') {
+      if (result.translationMode === 'normal' || result.translationMode === 'focus' || result.translationMode === 'disabled') {
         currentTranslationMode = result.translationMode
         console.log('[Madoka Content] 加载翻译模式:', currentTranslationMode)
       }
@@ -337,8 +396,14 @@ if (window.top !== window.self) {
       if (e.altKey && e.key === 't') {
         e.preventDefault() // 阻止默认行为
 
-        // 切换模式
-        currentTranslationMode = currentTranslationMode === 'normal' ? 'focus' : 'normal'
+        // 三种模式循环切换：normal -> focus -> disabled -> normal
+        if (currentTranslationMode === 'normal') {
+          currentTranslationMode = 'focus'
+        } else if (currentTranslationMode === 'focus') {
+          currentTranslationMode = 'disabled'
+        } else {
+          currentTranslationMode = 'normal'
+        }
 
         // 保存状态
         chrome.storage.local.set({ [TRANSLATION_MODE_KEY]: currentTranslationMode }).catch((err) => {
@@ -346,7 +411,14 @@ if (window.top !== window.self) {
         })
 
         // 显示状态提示
-        const modeText = currentTranslationMode === 'normal' ? '常态模式：点击翻译' : '专注模式：直接翻译'
+        let modeText: string
+        if (currentTranslationMode === 'normal') {
+          modeText = '常态模式：点击翻译'
+        } else if (currentTranslationMode === 'focus') {
+          modeText = '专注模式：直接翻译'
+        } else {
+          modeText = '翻译已禁用'
+        }
         showTranslationStatus(modeText)
 
         console.log('[Madoka Content] 划词翻译模式:', currentTranslationMode)
@@ -470,6 +542,40 @@ if (window.top !== window.self) {
     }
   }
 
+  /** 同步网页划线到 storage，侧边栏实时显示；取消划线即清除 */
+  function setupSelectionSync(): void {
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
+    const DEBOUNCE_MS = 80
+
+    document.addEventListener('selectionchange', () => {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null
+        const selection = window.getSelection()
+        const text = selection?.toString()?.trim()
+        // 排除在翻译弹窗、Madoka UI 内的选区
+        const node = selection?.anchorNode || selection?.focusNode
+        const parent = !node ? null : node.nodeType === Node.ELEMENT_NODE ? (node as Element) : (node as Node).parentElement
+        if (parent?.closest('#madoka-translation-popup, #madoka-translation-overlay, .madoka-translate-button')) return
+        if (text) {
+          chrome.runtime.sendMessage({
+            action: 'setCurrentSelection',
+            currentSelection: {
+              text,
+              url: location.href,
+              title: document.title || location.href,
+            },
+          }).catch(() => {})
+        } else {
+          chrome.runtime.sendMessage({
+            action: 'setCurrentSelection',
+            currentSelection: null,
+          }).catch(() => {})
+        }
+      }, DEBOUNCE_MS)
+    })
+  }
+
   function setupSelectionTranslate(): void {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -501,7 +607,10 @@ if (window.top !== window.self) {
           rect = selection.getRangeAt(0).getBoundingClientRect()
         }
 
-        if (currentTranslationMode === 'normal') {
+        if (currentTranslationMode === 'disabled') {
+          // 禁用模式：不执行任何操作
+          return
+        } else if (currentTranslationMode === 'normal') {
           // 常态模式：显示翻译按钮
           pendingSelection = { text, rect: rect || new DOMRect(e.clientX, e.clientY, 0, 0) }
           const translateBtn = getTranslateButton()
@@ -538,6 +647,8 @@ if (window.top !== window.self) {
     // 设置快捷键监听
     setupTranslationShortcut()
 
+    // 同步划线到侧边栏（用户一划线即显示，取消即消失）
+    setupSelectionSync()
     // 设置划词翻译（在普通页面和 PDF 查看器页面都启用）
     setupSelectionTranslate()
 

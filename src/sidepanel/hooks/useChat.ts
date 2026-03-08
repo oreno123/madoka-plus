@@ -23,8 +23,8 @@ export function useChat() {
   const selectedBlocks = activeConversation?.selectedBlocks || [];
 
   const sendMessage = useCallback(
-    async (content: string) => {
-      if (!content.trim() || state.isResponding) return;
+    async (content: string, images?: string[]) => {
+      if ((!content.trim() && !images?.length) || state.isResponding) return;
 
       const trimmed = content.trim();
       const githubMatch = trimmed.match(GITHUB_CMD_PREFIX);
@@ -33,7 +33,7 @@ export function useChat() {
         ? trimmed.replace(GITHUB_CMD_PREFIX, "").trim()
         : "";
 
-      // GitHub 找项目：仅调用 handleGitHubSearch，不产生对话流式回复
+      // GitHub 找项目：仅调用 handleGitHubSearch，不产生对话流式回复（不支持截图）
       if (isGitHubSearch) {
         addMessage({ role: "user", content });
         dispatch({ type: "SET_STATUS", payload: "responding" });
@@ -59,7 +59,7 @@ export function useChat() {
 
       const forceSearch = state.forceSearch;
 
-      addMessage({ role: "user", content });
+      addMessage({ role: "user", content, images });
       dispatch({ type: "SET_STATUS", payload: "responding" });
       startResponse();
 
@@ -75,6 +75,7 @@ export function useChat() {
       chrome.runtime.sendMessage({
         action: useSmartChat ? "smartChat" : "chat",
         message: content,
+        images,
         history,
         forceSearch,
         engine: state.currentEngine,

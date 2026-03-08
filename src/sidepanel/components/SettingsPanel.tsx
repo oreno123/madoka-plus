@@ -29,7 +29,7 @@ const FONT_SIZE_OPTIONS = [
   {
     label: "小",
     value: "small",
-    fontSize: "14px",
+    fontSize: "12px",
   },
   {
     label: "中",
@@ -39,7 +39,7 @@ const FONT_SIZE_OPTIONS = [
   {
     label: "大",
     value: "large",
-    fontSize: "18px",
+    fontSize: "20px",
   },
 ] as const
 type FontSizeOption = typeof
@@ -106,16 +106,15 @@ export function SettingsPanel() {
       mono: 'Consolas, Monaco, "Courier New", "Microsoft YaHei Mono", monospace'
     }
     
-    const sizeMap = {
+    const sizeMap: Record<FontSizeOption, string> = {
       small: '14px',
       medium: '16px',
       large: '18px',
-      xlarge: '20px'
     }
     
-    // 应用到 body
+    // 字体应用到 body，字号应用到 html 根元素（使 rem 单位生效，包括 AI 输出）
     document.body.style.fontFamily = fontMap[font]
-    document.body.style.fontSize = sizeMap[size]
+    document.documentElement.style.fontSize = sizeMap[size] ?? '16px'
   }
   // 加载已保存的字体设置
   useEffect(() => {

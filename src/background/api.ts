@@ -14,9 +14,14 @@ import {
 import { DEFAULT_OPTIMIZER_SYSTEM_CONTENT } from '../shared/prompt-templates'
 import { getConfig } from './config'
 
+/** 多模态消息 content 部分（OpenAI 兼容格式） */
+type ContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+
 interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
-  content: string
+  content: string | ContentPart[]
 }
 
 /**
@@ -89,6 +94,7 @@ export function buildStructuredMessage(
 
 /**
  * Handle chat request, build message array
+ * @param images - base64 data URLs (data:image/png;base64,...)，用于多模态输入
  */
 export async function handleChat(
   message: string,
@@ -98,6 +104,7 @@ export async function handleChat(
     searchContext?: SearchContext
     requestMemoryTags?: boolean
     memoryContext?: string
+    images?: string[]
   } = {}
 ): Promise<ChatMessage[]> {
   let systemContent = SYSTEM_PROMPT
@@ -117,7 +124,20 @@ export async function handleChat(
 
   // Build structured user message
   const userContent = buildStructuredMessage(message, options)
-  messages.push({ role: 'user', content: userContent })
+
+  // 多模态：有截图时使用 content 数组格式
+  if (options.images && options.images.length > 0) {
+    const contentParts: ContentPart[] = [
+      { type: 'text', text: userContent },
+      ...options.images.map((url) => ({
+        type: 'image_url' as const,
+        image_url: { url },
+      })),
+    ]
+    messages.push({ role: 'user', content: contentParts })
+  } else {
+    messages.push({ role: 'user', content: userContent })
+  }
 
   return messages
 }
@@ -140,16 +160,25 @@ const MEMORY_TAGS_INSTRUCTION = `
 
 /**
  * Call Tongyi API (streaming)
+ * @param useVisionModel - 是否使用视觉模型（多模态截图时），默认根据 messages 中是否有 image 自动判断
  */
 export async function callTongyiAPI(
   messages: ChatMessage[],
-  onChunk?: (chunk: string, content: string) => void
+  onChunk?: (chunk: string, content: string) => void,
+  useVisionModel = false
 ): Promise<string> {
   const config = await getConfig()
 
   if (!config.apiKey) {
     throw new Error('请先配置 API Key，在设置中填写您的通义千问 API Key')
   }
+
+  const hasImages = messages.some(
+    (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url')
+  )
+  const model = (hasImages || useVisionModel) && config.visionModel
+    ? config.visionModel
+    : config.model
 
   const response = await fetch(config.apiEndpoint, {
     method: 'POST',
@@ -158,7 +187,7 @@ export async function callTongyiAPI(
       Authorization: `Bearer ${config.apiKey}`,
     },
     body: JSON.stringify({
-      model: config.model,
+      model,
       messages,
       stream: true,
     }),

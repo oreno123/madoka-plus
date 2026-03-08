@@ -110,24 +110,18 @@ export function usePromptTemplates(): UsePromptTemplatesReturn {
     await saveTemplates(newTemplates)
   }, [templates, saveTemplates])
 
-  // 删除模板
+  // 删除模板（先同步计算新列表再更新状态和持久化，避免 setState 异步导致的竞态）
   const deleteTemplate = useCallback(async (id: string): Promise<void> => {
-    const template = templates.find(t => t.id === id)
-    
-    // 不允许删除内置模板
+    const template = templates.find((t) => t.id === id)
     if (template?.isBuiltIn) {
       throw new Error('Cannot delete built-in template')
     }
-    
-    let newTemplates = templates.filter(t => t.id !== id)
-    
-    // 如果删除的是默认模板，将第一个设为默认
+    let newTemplates = templates.filter((t) => t.id !== id)
     if (template?.isDefault && newTemplates.length > 0) {
-      newTemplates = newTemplates.map((t, i) => 
+      newTemplates = newTemplates.map((t, i) =>
         i === 0 ? { ...t, isDefault: true } : t
       )
     }
-    
     setTemplates(newTemplates)
     await saveTemplates(newTemplates)
   }, [templates, saveTemplates])

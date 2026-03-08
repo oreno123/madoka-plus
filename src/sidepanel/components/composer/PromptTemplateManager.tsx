@@ -13,7 +13,7 @@ interface PromptTemplateManagerProps {
   activeTemplateId: string
   onClose: () => void
   onSelect: (id: string) => void
-  onAdd: (name: string, content: string) => Promise<void>
+  onAdd: (name: string, content: string) => Promise<PromptTemplate | void>
   onUpdate: (id: string, updates: { name?: string; content?: string }) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onDuplicate: (id: string) => Promise<void>
@@ -131,36 +131,39 @@ export function PromptTemplateManager({
     if (!confirm(`确定删除模板 "${selectedTemplate.name}" 吗？`)) {
       return
     }
+
+    // 清除待执行的自动保存，避免删除后误将已删模板写回
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current)
+      saveTimeoutRef.current = null
+    }
     
     try {
       await onDelete(selectedTemplate.id)
-      // 删除后选中第一个模板
-      if (templates.length > 1) {
-        const nextTemplate = templates.find(t => t.id !== selectedTemplate.id)
-        if (nextTemplate) {
-          setSelectedTemplateId(nextTemplate.id)
-          onSelect(nextTemplate.id)
-        }
+      // 删除后选中剩余模板中的第一个（仅更新本地选中状态，不调用 onSelect 避免 setDefaultTemplate 用旧数据覆盖 deleteTemplate 的更新）
+      const remainingTemplates = templates.filter((t) => t.id !== selectedTemplate.id)
+      if (remainingTemplates.length > 0) {
+        const nextTemplate = remainingTemplates[0]
+        setSelectedTemplateId(nextTemplate.id)
       }
     } catch (e) {
       console.error('[PromptTemplateManager] Delete failed:', e)
+      throw e
     }
-  }, [selectedTemplate, templates, onDelete, onSelect])
+  }, [selectedTemplate, templates, onDelete])
 
   // 新建模板
   const handleCreateNew = useCallback(async () => {
     try {
-      await onAdd('New Template', '# Role\nYou are a helpful assistant.\n\n# Task\nDescribe your task here.')
-      // 新模板会被添加到列表末尾，选中它
-      const newTemplateId = templates[templates.length - 1]?.id
-      if (newTemplateId) {
-        setSelectedTemplateId(newTemplateId)
+      const newTemplate = await onAdd('New Template', '# Role\nYou are a helpful assistant.\n\n# Task\nDescribe your task here.')
+      if (newTemplate) {
+        setSelectedTemplateId(newTemplate.id)
       }
     } catch (e) {
       console.error('[PromptTemplateManager] Create failed:', e)
     }
     setDropdownOpen(false)
-  }, [onAdd, templates])
+  }, [onAdd])
 
   if (!isOpen) return null
 
@@ -215,7 +218,7 @@ export function PromptTemplateManager({
                 <AnimatePresence>
                   {dropdownOpen && (
                     <motion.div
-                      className="si-dropdown-menu"
+                      className="si-dropdown-menu themed-scrollbar"
                       initial={{ opacity: 0, y: -4 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
@@ -271,7 +274,7 @@ export function PromptTemplateManager({
             {/* System Prompt Textarea */}
             <div className="si-field si-field-flex">
               <textarea
-                className="si-textarea"
+                className="si-textarea themed-scrollbar"
                 value={localContent}
                 onChange={(e) => handleContentChange(e.target.value)}
                 placeholder="Enter your system instructions here..."

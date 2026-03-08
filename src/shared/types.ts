@@ -22,6 +22,8 @@ export interface Message {
   /** GitHub 找项目模式返回的仓库列表 */
   githubItems?: GitHubRepoItem[];
   isStreaming?: boolean;
+  /** 用户消息附带的截图（base64 data URL，用于多模态输入与展示） */
+  images?: string[];
 }
 
 // 搜索结果
@@ -50,6 +52,8 @@ export interface AppConfig {
   apiKey: string;
   apiEndpoint: string;
   model: string;
+  /** 多模态（截图）时使用的视觉模型，如 qwen-vl-plus */
+  visionModel?: string;
   searchEngine: SearchEngine;
   maxResults: number;
   maxContentLength: number;
@@ -67,6 +71,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   apiEndpoint:
     "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
   model: "qwen-plus",
+  visionModel: "qwen-vl-plus",
   searchEngine: "bing",
   maxResults: 5,
   maxContentLength: 400000,

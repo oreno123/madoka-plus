@@ -4,31 +4,50 @@
  * Enhanced with gradient backgrounds and improved visual hierarchy
  */
 
-import { motion } from 'framer-motion'
+import { motion,AnimatePresence } from 'framer-motion'
 import { marked } from 'marked'
 import type { Message as MessageType, GitHubRepoItem } from '../../shared/types'
 import { variants } from '../styles/animations'
-
+import { ImageViewer } from './ImageViewer'
+import { useState } from 'react'
 interface MessageProps {
   message: MessageType
 }
 
 export function Message({ message }: MessageProps) {
-  const { role, content, searchResults, githubItems, isStreaming } = message
-
+  const [viewingImage,setViewingImage] = useState<string | null>(null)
+  const { role, content, images, searchResults, githubItems, isStreaming } = message
+  
   const isUser = role === 'user'
   const isSystem = role === 'system'
 
   // Render Markdown content
   const renderContent = () => {
-    if (!content) {
+    if (!content && !images?.length) {
       return isStreaming ? (
         <span className="inline-block w-2 h-4 bg-current animate-pulse" />
       ) : null
     }
 
     if (isUser) {
-      return <p className="whitespace-pre-wrap">{content}</p>
+      return (
+        <div className="flex flex-col gap-2">
+          {images && images.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {images.map((dataUrl, i) => (
+                <img
+                  key={i}
+                  src={dataUrl}
+                  alt={`截图 ${i + 1}`}
+                  onClick={() => setViewingImage(dataUrl)}
+                  className="max-w-full max-h-48 rounded-lg border border-[var(--border-primary)] object-contain"
+                />
+              ))}
+            </div>
+          )}
+          {content ? <p className="whitespace-pre-wrap">{content}</p> : null}
+        </div>
+      )
     }
 
     // AI and system messages use Markdown
@@ -158,6 +177,15 @@ export function Message({ message }: MessageProps) {
           />
         )}
       </motion.div>
+      {/*image*/}
+      <AnimatePresence>
+        {viewingImage && (
+         <ImageViewer
+        imageUrl={viewingImage}
+        onClose={() => setViewingImage(null)}
+         />
+       )}
+     </AnimatePresence>
     </motion.div>
   )
 }
