@@ -7,8 +7,10 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useChatContext } from "../context/ChatContext";
 import { useSettings } from "../hooks/useSettings";
+import { usePromptTemplates } from "../hooks/usePromptTemplates";
 import { variants } from "../styles/animations";
 import { ThemeSelector } from "./common/ThemeToggle";
+import { PromptTemplateManager } from "./composer/PromptTemplateManager";
 import { sendToBackground } from "../../shared/messaging";
 import type {
   MemorySettings,
@@ -68,6 +70,18 @@ export function SettingsPanel() {
   } | null>(null);
   const [selectedFont,setSelectedFont] = useState<FontOption>('system')
   const [selectedFontSize,setSelectedFontSize] = useState<FontSizeOption>('medium')
+  const [templateManagerOpen, setTemplateManagerOpen] = useState(false)
+
+  // 提示词模板管理
+  const {
+    templates,
+    activeTemplate,
+    addTemplate,
+    updateTemplate,
+    deleteTemplate,
+    setDefaultTemplate,
+    duplicateTemplate,
+  } = usePromptTemplates()
 
   useEffect(() => {
     const loadMemorySettings = async () => {
@@ -594,6 +608,34 @@ export function SettingsPanel() {
             </div>
           </section>
         )}
+
+        {/* Prompt Templates */}
+        <section>
+          <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">
+            提示词模板
+          </h3>
+
+          <div className="p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)] space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm text-[var(--text-primary)]">
+                  当前模板
+                </div>
+                <div className="text-xs text-[var(--text-muted)]">
+                  {activeTemplate?.name || "默认模板"}
+                </div>
+              </div>
+              <motion.button
+                className="px-3 py-1.5 bg-[var(--accent-primary)] text-white text-xs font-medium rounded-lg"
+                onClick={() => setTemplateManagerOpen(true)}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                管理模板
+              </motion.button>
+            </div>
+          </div>
+        </section>
       </div>
 
       {/* Save button */}
@@ -623,6 +665,29 @@ export function SettingsPanel() {
           </motion.div>
         )}
       </div>
+
+      {/* 模板管理面板 */}
+      <PromptTemplateManager
+        isOpen={templateManagerOpen}
+        templates={templates}
+        activeTemplateId={activeTemplate.id}
+        onClose={() => setTemplateManagerOpen(false)}
+        onSelect={async (id) => {
+          await setDefaultTemplate(id);
+        }}
+        onAdd={async (name, content) => {
+          return await addTemplate(name, content);
+        }}
+        onUpdate={async (id, updates) => {
+          await updateTemplate(id, updates);
+        }}
+        onDelete={async (id) => {
+          await deleteTemplate(id);
+        }}
+        onDuplicate={async (id) => {
+          await duplicateTemplate(id);
+        }}
+      />
     </motion.div>
   );
 }

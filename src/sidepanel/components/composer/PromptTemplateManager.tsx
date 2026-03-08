@@ -170,30 +170,34 @@ export function PromptTemplateManager({
   return (
     <AnimatePresence>
       <motion.div
-        className="system-instructions-overlay"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-primary)]/80 backdrop-blur-sm p-4"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.2 }}
       >
         <motion.div
-          className="system-instructions-panel"
+          className="w-full max-w-[720px] max-h-[85vh] bg-[var(--bg-secondary)] rounded-xl border border-[var(--border-primary)] shadow-2xl flex flex-col overflow-hidden"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 10 }}
           transition={{ duration: 0.2, delay: 0.05 }}
         >
           {/* Header */}
-          <header className="si-header">
-            <h1 className="si-title">System instructions</h1>
-            <div className="si-header-right">
-              <span className={`si-save-status ${saveStatus}`}>
+          <header className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-primary)] bg-[var(--bg-secondary)]">
+            <h1 className="text-lg font-semibold text-[var(--text-primary)]">System instructions</h1>
+            <div className="flex items-center gap-3">
+              <span className={`text-xs ${
+                saveStatus === 'saved' ? 'text-[var(--accent-success)]' : 
+                saveStatus === 'unsaved' ? 'text-[var(--accent-danger)]' : 
+                'text-[var(--text-muted)]'
+              }`}>
                 {saveStatus === 'saved' && 'Saved'}
                 {saveStatus === 'saving' && 'Saving...'}
                 {saveStatus === 'unsaved' && 'Unsaved'}
               </span>
               <button 
-                className="si-close-btn"
+                className="p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-lg transition-colors"
                 onClick={onClose}
                 aria-label="Close"
               >
@@ -203,22 +207,22 @@ export function PromptTemplateManager({
           </header>
 
           {/* Main Content */}
-          <div className="si-content">
+          <div className="flex-1 overflow-y-auto p-6 space-y-4">
             {/* Template Selector Dropdown */}
-            <div className="si-field">
-              <div className="si-dropdown" ref={dropdownRef}>
+            <div className="relative">
+              <div className="relative" ref={dropdownRef}>
                 <button
-                  className="si-dropdown-trigger"
+                  className="w-full flex items-center justify-between px-4 py-2.5 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-lg text-left hover:border-[var(--border-focus)] transition-colors"
                   onClick={() => setDropdownOpen(!dropdownOpen)}
                 >
-                  <span className="si-dropdown-value">{selectedTemplate?.name || 'Select template'}</span>
+                  <span className="text-[var(--text-primary)]">{selectedTemplate?.name || 'Select template'}</span>
                   <ChevronDownIcon isOpen={dropdownOpen} />
                 </button>
                 
                 <AnimatePresence>
                   {dropdownOpen && (
                     <motion.div
-                      className="si-dropdown-menu themed-scrollbar"
+                      className="absolute top-full left-0 right-0 mt-1 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-lg shadow-lg overflow-hidden z-10 themed-scrollbar max-h-64 overflow-y-auto"
                       initial={{ opacity: 0, y: -4 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
@@ -227,19 +231,27 @@ export function PromptTemplateManager({
                       {templates.map((template) => (
                         <button
                           key={template.id}
-                          className={`si-dropdown-item ${template.id === selectedTemplateId ? 'active' : ''}`}
+                          className={`w-full flex items-center justify-between px-4 py-2.5 text-left hover:bg-[var(--bg-hover)] transition-colors ${
+                            template.id === selectedTemplateId ? 'bg-[var(--bg-tertiary)]' : ''
+                          }`}
                           onClick={() => handleSelectTemplate(template.id)}
                         >
-                          <span className="si-dropdown-item-name">{template.name}</span>
-                          <span className="si-dropdown-item-badge">
-                            {template.isBuiltIn ? 'Built-in' : 'Custom'}
-                          </span>
-                          {template.id === selectedTemplateId && <CheckIcon />}
+                          <span className="text-[var(--text-primary)]">{template.name}</span>
+                          <div className="flex items-center gap-2">
+                            <span className={`text-xs px-2 py-0.5 rounded ${
+                              template.isBuiltIn 
+                                ? 'bg-[var(--bg-tertiary)] text-[var(--text-muted)]' 
+                                : 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]'
+                            }`}>
+                              {template.isBuiltIn ? 'Built-in' : 'Custom'}
+                            </span>
+                            {template.id === selectedTemplateId && <CheckIcon />}
+                          </div>
                         </button>
                       ))}
-                      <div className="si-dropdown-divider" />
+                      <div className="border-t border-[var(--border-primary)]" />
                       <button
-                        className="si-dropdown-item si-dropdown-item-new"
+                        className="w-full flex items-center px-4 py-2.5 text-left text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors"
                         onClick={handleCreateNew}
                       >
                         <span>+ New Template</span>
@@ -251,10 +263,10 @@ export function PromptTemplateManager({
             </div>
 
             {/* Template Name Input */}
-            <div className="si-field si-field-row">
+            <div className="flex gap-2">
               <input
                 type="text"
-                className="si-name-input"
+                className="flex-1 px-4 py-2.5 bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded-lg outline-none focus:border-[var(--border-focus)] focus:ring-1 focus:ring-[var(--border-focus)] transition-all placeholder:text-[var(--text-muted)] disabled:opacity-50"
                 value={localName}
                 onChange={(e) => handleNameChange(e.target.value)}
                 placeholder="Template name"
@@ -262,7 +274,7 @@ export function PromptTemplateManager({
               />
               {!selectedTemplate?.isBuiltIn && (
                 <button
-                  className="si-delete-btn"
+                  className="px-3 py-2.5 bg-[var(--bg-tertiary)] text-[var(--accent-danger)] border border-[var(--border-primary)] rounded-lg hover:bg-[var(--bg-hover)] transition-colors"
                   onClick={handleDelete}
                   title="Delete template"
                 >
@@ -272,9 +284,9 @@ export function PromptTemplateManager({
             </div>
 
             {/* System Prompt Textarea */}
-            <div className="si-field si-field-flex">
+            <div className="flex-1 min-h-[300px]">
               <textarea
-                className="si-textarea themed-scrollbar"
+                className="w-full h-full min-h-[300px] px-4 py-3 bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded-lg outline-none focus:border-[var(--border-focus)] focus:ring-1 focus:ring-[var(--border-focus)] transition-all resize-none themed-scrollbar placeholder:text-[var(--text-muted)] disabled:opacity-50"
                 value={localContent}
                 onChange={(e) => handleContentChange(e.target.value)}
                 placeholder="Enter your system instructions here..."
@@ -285,10 +297,10 @@ export function PromptTemplateManager({
 
             {/* Built-in Template Notice */}
             {selectedTemplate?.isBuiltIn && (
-              <div className="si-builtin-notice">
+              <div className="text-sm text-[var(--text-muted)]">
                 <span>Built-in templates cannot be edited. </span>
                 <button
-                  className="si-duplicate-link"
+                  className="text-[var(--accent-primary)] hover:underline"
                   onClick={() => {
                     onDuplicate(selectedTemplate.id)
                     setDropdownOpen(false)
@@ -301,9 +313,9 @@ export function PromptTemplateManager({
           </div>
 
           {/* Footer */}
-          <footer className="si-footer">
-            <span className="si-footer-text">Instructions are saved in local storage.</span>
-            <span className="si-footer-dot" />
+          <footer className="flex items-center justify-center gap-2 px-6 py-3 border-t border-[var(--border-primary)] bg-[var(--bg-secondary)]">
+            <span className="text-xs text-[var(--text-muted)]">Instructions are saved in local storage.</span>
+            <span className="w-1 h-1 rounded-full bg-[var(--text-muted)]" />
           </footer>
         </motion.div>
       </motion.div>
@@ -324,7 +336,7 @@ function XIcon() {
 function ChevronDownIcon({ isOpen }: { isOpen: boolean }) {
   return (
     <svg 
-      className={`si-dropdown-icon ${isOpen ? 'open' : ''}`}
+      className={`w-4 h-4 text-[var(--text-muted)] transition-transform ${isOpen ? 'rotate-180' : ''}`}
       width="16" 
       height="16" 
       fill="none" 
@@ -338,7 +350,7 @@ function ChevronDownIcon({ isOpen }: { isOpen: boolean }) {
 
 function CheckIcon() {
   return (
-    <svg className="si-dropdown-item-check" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <svg className="w-3.5 h-3.5 text-[var(--accent-primary)]" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
     </svg>
   )

@@ -58,23 +58,18 @@ export function Composer() {
   const [atPosition, setAtPosition] = useState<number | null>(null)
   const [isFocused, setIsFocused] = useState(false)
   const [isOptimizing, setIsOptimizing] = useState(false)
-  const [templateSelectorOpen, setTemplateSelectorOpen] = useState(false)
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false)
   const [attachedImages, setAttachedImages] = useState<string[]>([])
   const [isCapturing, setIsCapturing] = useState(false)
   const [viewingImage, setViewingImage] = useState<string | null>(null)
-   const [conversationSelectorOpen, setConversationSelectorOpen] =
-    useState(false);
   // const [pdfTranslatorOpen, setPdfTranslatorOpen] = useState(false) // 暂时隐藏 PDF 翻译功能
-  
+
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const composerRef = useRef<HTMLDivElement>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
-  const templateSelectorRef = useRef<HTMLDivElement>(null)
-  const conversationSelectorRef = useRef<HTMLDivElement>(null);
   // 点击外部关闭 picker
   useEffect(() => {
-    if (!pickerOpen && !templateSelectorOpen) return;
+    if (!pickerOpen) return;
 
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -91,23 +86,6 @@ export function Composer() {
         setPickerQuery("");
         setAtPosition(null);
       }
-
-      // Template selector
-      if (templateSelectorOpen) {
-        if (templateSelectorRef.current?.contains(target)) {
-          return;
-        }
-        setTemplateSelectorOpen(false);
-      }
-    ;
-
-// Conversation selector
-      if (conversationSelectorOpen) {
-        if (conversationSelectorRef.current?.contains(target)) {
-          return;
-        }
-        setConversationSelectorOpen(false);
-      }
     };
 
     const timer = setTimeout(() => {
@@ -118,7 +96,7 @@ export function Composer() {
       clearTimeout(timer);
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [pickerOpen, templateSelectorOpen]);
+  }, [pickerOpen]);
 
   // 自动调整高度
   useEffect(() => {
@@ -407,7 +385,6 @@ export function Composer() {
   const handleSelectTemplate = useCallback(
     async (templateId: string) => {
       await setDefaultTemplate(templateId);
-      setTemplateSelectorOpen(false);
     },
     [setDefaultTemplate],
   );
@@ -602,77 +579,6 @@ export function Composer() {
             </button>
             */}
 
-            {/* 模板选择器 + 优化按钮 */}
-            <div className="template-selector" ref={templateSelectorRef}>
-              <button
-                className="template-selector-btn"
-                onClick={() => setTemplateSelectorOpen(!templateSelectorOpen)}
-                title={`当前模板: ${activeTemplate.name}`}
-                type="button"
-              >
-                <span>{activeTemplate.name}</span>
-                <ChevronIcon isOpen={templateSelectorOpen} />
-              </button>
-
-              {/* 模板快速选择下拉 */}
-              <AnimatePresence>
-                {templateSelectorOpen && (
-                  <motion.div
-                    className="template-selector-dropdown"
-                    initial={{ opacity: 0, y: 4, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.95 }}
-                    transition={{ duration: 0.15 }}
-                  >
-                    <div className="template-selector-header">
-                      <span className="template-selector-title">
-                        Prompt Templates
-                      </span>
-                      <button
-                        className="template-selector-manage-btn"
-                        onClick={() => {
-                          setTemplateSelectorOpen(false);
-                          setTemplateManagerOpen(true);
-                        }}
-                      >
-                        Manage
-                      </button>
-                    </div>
-                    <div className="template-selector-list">
-                      {templates.map((template) => (
-                        <button
-                          key={template.id}
-                          className={`template-selector-item ${template.id === activeTemplate.id ? "active" : ""}`}
-                          onClick={() => handleSelectTemplate(template.id)}
-                        >
-                          {template.id === activeTemplate.id ? (
-                            <svg
-                              className="template-selector-item-check"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M5 13l4 4L19 7"
-                              />
-                            </svg>
-                          ) : (
-                            <span className="template-selector-item-check" />
-                          )}
-                          <span className="template-selector-item-name">
-                            {template.name}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
             {/* 优化提示词按钮 */}
             <button
               className={`composer-tool-btn ${isOptimizing ? "optimizing" : ""}`}
@@ -772,24 +678,6 @@ export function Composer() {
 }
 
 // ============ Icon Components ============
-
-function ChevronIcon({ isOpen }: { isOpen: boolean }) {
-  return (
-    <svg
-      className={`w-3 h-3 transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M19 9l-7 7-7-7"
-      />
-    </svg>
-  );
-}
 
 function ScreenshotIcon() {
   return (

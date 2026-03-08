@@ -137,30 +137,46 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "startRegionCapture") {
     pendingRegionCaptureResolve = sendResponse;
     (async () => {
+      const resolveWithError = (err: string) => {
+        if (pendingRegionCaptureResolve) {
+          pendingRegionCaptureResolve({ success: false, error: err });
+          pendingRegionCaptureResolve = null;
+        }
+      };
       try {
         const [tab] = await chrome.tabs.query({
           active: true,
           lastFocusedWindow: true,
         });
         if (!tab?.id) {
-          if (pendingRegionCaptureResolve) {
-            pendingRegionCaptureResolve({
-              success: false,
-              error: "无法获取当前标签页",
-            });
-            pendingRegionCaptureResolve = null;
-          }
+          resolveWithError("无法获取当前标签页");
           return;
         }
-        await chrome.tabs.sendMessage(tab.id, { action: "showRegionSelector" });
-      } catch (e) {
-        if (pendingRegionCaptureResolve) {
-          pendingRegionCaptureResolve({
-            success: false,
-            error: (e as Error).message || "截图失败",
-          });
-          pendingRegionCaptureResolve = null;
+        const isPdfViewer = tab.url?.includes("/public/pdfjs/web/viewer.html");
+
+        const trySendShowRegionSelector = async () => {
+          await chrome.tabs.sendMessage(tab.id!, { action: "showRegionSelector" });
+        };
+
+        try {
+          await trySendShowRegionSelector();
+        } catch (e) {
+          if (isPdfViewer && (e as Error).message?.includes("Receiving end does not exist")) {
+            try {
+              await chrome.scripting.executeScript({
+                target: { tabId: tab.id! },
+                files: ["public/pdfjs/web/screenshot-handler.js"],
+              });
+              await trySendShowRegionSelector();
+            } catch (injectErr) {
+              resolveWithError((injectErr as Error).message || "截图失败");
+            }
+          } else {
+            resolveWithError((e as Error).message || "截图失败");
+          }
         }
+      } catch (e) {
+        resolveWithError((e as Error).message || "截图失败");
       }
     })();
     return true;
