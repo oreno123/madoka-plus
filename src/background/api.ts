@@ -101,7 +101,7 @@ export type HistoryMessage = {
 
 /**
  * Handle chat request, build message array
- * @param images - base64 data URLs (data:image/png;base64,...)，用于多模态输入
+ * @param images - base64 data URLs (data:image/png;base64,...)，用于多模态输入与展示
  */
 export async function handleChat(
   message: string,
@@ -111,6 +111,7 @@ export async function handleChat(
     searchContext?: SearchContext
     requestMemoryTags?: boolean
     memoryContext?: string
+    systemContext?: string
     images?: string[]
   } = {}
 ): Promise<ChatMessage[]> {
@@ -121,6 +122,10 @@ export async function handleChat(
   // Add memory context if provided
   if (options.memoryContext) {
     systemContent = systemContent + '\n\n[相关背景]\n' + options.memoryContext
+  }
+  // Add system context (from context references) if provided
+  if (options.systemContext) {
+    systemContent = systemContent + '\n\n' + options.systemContext
   }
   const messages: ChatMessage[] = [{ role: 'system', content: systemContent }]
 

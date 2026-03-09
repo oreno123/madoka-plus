@@ -6,6 +6,7 @@
 import { useCallback } from "react";
 import { useChatContext } from "../context/ChatContext";
 import { getActiveTab, sendGitHubSearch } from "../../shared/messaging";
+import { MessageItem } from "../../shared/types";
 
 const GITHUB_CMD_PREFIX = /^\/(github|find|找项目)\s+/i;
 
@@ -115,8 +116,69 @@ export function useChat() {
     ],
   );
 
+  const sendMessages = useCallback(
+    async (messages: MessageItem[], images?: string[]) => {
+      if ((!messages.length && !images?.length) || state.isResponding) return;
+
+      const forceSearch = state.forceSearch;
+
+      // 提取用户输入消息（mime_type: "text/plain"）
+      const userMessage = messages.find(m => m.mime_type === "text/plain");
+      const userContent = userMessage?.content || "";
+
+      // 添加用户消息到对话历史
+      addMessage({ role: "user", content: userContent, images });
+
+      dispatch({ type: "SET_STATUS", payload: "responding" });
+      startResponse();
+
+      const tab = await getActiveTab();
+      const history =
+        state.conversations
+          .find((c) => c.id === state.activeConversationId)
+          ?.messages.filter((m) => m.role !== "system")
+          .map((m) => ({
+            role: m.role,
+            content: m.content,
+            ...(m.role === "user" && m.images?.length ? { images: m.images } : {}),
+          })) || [];
+
+      const useSmartChat = mode === "chat";
+
+      chrome.runtime.sendMessage({
+        action: "sendMessages",
+        messages,
+        images,
+        history,
+        forceSearch,
+        engine: state.currentEngine,
+        pageContent: pageContent?.markdown,
+        tabId: tab?.id,
+        autoReadPage: useSmartChat && !pageContent,
+        selectedBlocks,
+      });
+
+      if (forceSearch) {
+        dispatch({ type: "SET_FORCE_SEARCH", payload: false });
+      }
+
+      if (pageContent) {
+        dispatch({ type: "SET_PAGE_CONTENT", payload: null });
+      }
+    },
+    [
+      state,
+      startResponse,
+      finishResponse,
+      dispatch,
+      mode,
+      pageContent,
+    ],
+  );
+
   return {
     sendMessage,
+    sendMessages,
     isResponding: state.isResponding,
     status: state.status,
     searchStatus: state.searchStatus,

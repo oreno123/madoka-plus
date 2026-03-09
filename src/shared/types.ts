@@ -189,6 +189,27 @@ export interface OptimizePromptEndMessage {
   error?: string;
 }
 
+// 资源信息（用于上下文引用）
+export interface ResourceInfo {
+  file_name: string;
+  file_format: string;
+  url: string;
+  id: string;
+  content: string;
+  type: string;
+}
+
+// 消息项（支持 mime_type 和 meta_data）
+export interface MessageItem {
+  role: "user" | "assistant" | "system";
+  content?: string;
+  mime_type: "text/plain" | "context/reference" | "image/base64";
+  meta_data?: {
+    resource_infos?: ResourceInfo[];
+    ori_query?: string;
+  };
+}
+
 export type BackgroundMessage =
   | StreamChunkMessage
   | StreamEndMessage

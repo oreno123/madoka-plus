@@ -3,7 +3,7 @@
  * Handles search, content reading, API calls, and Action Space operations
  */
 
-import type { SearchEngine, SearchContext } from "../shared/types";
+import type { SearchEngine, SearchContext, MessageItem } from "../shared/types";
 import type {
   ActionParams,
   ActionSpace,
@@ -114,6 +114,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
   if (request.action === "chat") {
     handleChatRequest(request, sender);
+    return true;
+  }
+
+  if (request.action === "sendMessages") {
+    handleSendMessagesRequest(request, sender);
     return true;
   }
 
@@ -1428,6 +1433,380 @@ async function handleChatRequest(
     },
     sender,
   );
+}
+
+/**
+ * Handle send messages request with context references
+ * Supports MessageItem array with mime_type separation
+ */
+async function handleSendMessagesRequest(
+  request: {
+    messages: MessageItem[];
+    images?: string[];
+    history?: HistoryMessage[];
+    forceSearch?: boolean;
+    engine?: SearchEngine;
+    pageContent?: string;
+    tabId?: number;
+    autoReadPage?: boolean;
+    selectedBlocks?: string[];
+  },
+  sender: chrome.runtime.MessageSender,
+) {
+  const tabId = sender.tab?.id || request.tabId;
+  const isFromSidePanel = !sender.tab;
+
+  const sendToUI = (message: Record<string, unknown>) => {
+    if (isFromSidePanel) {
+      chrome.runtime.sendMessage(message).catch(() => {});
+    } else if (tabId) {
+      chrome.tabs.sendMessage(tabId, message).catch(() => {});
+    }
+  };
+
+  try {
+    // Extract context references and user message from messages array
+    const contextRefs = request.messages.filter(
+      (m) => m.mime_type === "context/reference"
+    );
+    const userMessage = request.messages.find(
+      (m) => m.mime_type === "text/plain"
+    );
+
+    const userContent = userMessage?.content || "";
+
+    console.log("[Madoka BG] Send messages request:", {
+      contextRefsCount: contextRefs.length,
+      userContent: userContent.slice(0, 100),
+      hasImages: !!request.images?.length,
+    });
+
+    // Build system context from context references
+    let systemContext = "";
+    if (contextRefs.length > 0) {
+      const parts = ["You have access to the following context references:"];
+
+      for (const ref of contextRefs) {
+        const infos = ref.meta_data?.resource_infos || [];
+        for (const info of infos) {
+          parts.push(`\n[${info.file_name}] (${info.url}):\n${info.content}`);
+        }
+      }
+
+      systemContext = parts.join("\n");
+    }
+
+    let pageContent = request.pageContent || null;
+    let searchContext: SearchContext | null = null;
+
+    // Get config and memory settings
+    const config = await getConfig();
+    const memorySettings = await memoryGetSettings();
+    const shouldRequestMemoryTags = memorySettings.enabled;
+
+    // Auto-read page if requested and no content provided
+    if (request.autoReadPage && !pageContent && tabId) {
+      sendToUI({ action: "status", message: "📖 Reading page context..." });
+
+      try {
+        const readResult = await sendToContentScript<{
+          success: boolean;
+          content?: string;
+          title?: string;
+          url?: string;
+          length?: number;
+        }>(tabId, { action: "readPage" });
+
+        if (readResult.success && readResult.content) {
+          pageContent = readResult.content;
+          console.log(
+            "[Madoka BG] Page read successfully:",
+            readResult.length,
+            "chars"
+          );
+        }
+      } catch (e) {
+        console.warn("[Madoka BG] Failed to read page:", e);
+      }
+    }
+
+    const forceSearch = request.forceSearch === true;
+
+    if (forceSearch) {
+      sendToUI({ action: "status", message: "🔍 Preparing search..." });
+
+      let searchQuery = userContent.trim();
+
+      // Condense follow-up question to standalone
+      searchQuery = await condenseQuestion(searchQuery, request.history || []);
+
+      console.log("[Madoka BG] Search query:", searchQuery);
+
+      try {
+        searchContext = await searchAndReadMultiRound(searchQuery, {
+          engine: request.engine,
+          tabId,
+          maxRounds: config.defaultSearchRounds,
+          onProgress: (progress) => {
+            let progressMessage: string;
+            if (progress.resultsProcessed === 0 && progress.searchingQueries) {
+              const queriesPreview = progress.searchingQueries
+                .slice(0, 2)
+                .map((q) => (q.length > 20 ? q.slice(0, 20) + "..." : q))
+                .join(", ");
+              const moreCount = Math.max(
+                0,
+                progress.searchingQueries.length - 2
+              );
+              const moreSuffix = moreCount > 0 ? ` +${moreCount} more` : "";
+              progressMessage = `🔍 Searching: ${queriesPreview}${moreSuffix}...`;
+            } else {
+              progressMessage = `🔍 Reading: ${progress.resultsProcessed}/${progress.resultsExpected} results`;
+            }
+            sendToUI({
+              action: "status",
+              message: progressMessage,
+              progress,
+            });
+          },
+        });
+
+        if (searchContext.results && searchContext.results.length > 0) {
+          sendToUI({
+            action: "searchResults",
+            results: searchContext.results.map((r) => ({
+              title: r.title,
+              link: r.link,
+              snippet: r.snippet,
+            })),
+          });
+          sendToUI({
+            action: "status",
+            message: `✅ Found ${searchContext.results.length} results`,
+          });
+        } else {
+          sendToUI({ action: "status", message: "⚠️ No search results found" });
+        }
+      } catch (e) {
+        console.error("[Madoka BG] Search failed:", e);
+        sendToUI({
+          action: "status",
+          message: "⚠️ Search failed, answering directly...",
+        });
+      }
+    }
+
+    // Build memory context
+    let memoryContext = "";
+    try {
+      const profileRes = await memoryGetUserProfile();
+      if (profileRes.profile) {
+        const profileItems: string[] = [];
+        Object.entries(profileRes.profile).forEach(([key, value]) => {
+          if (key === "updatedAt") return;
+          if (typeof value === "object" && value !== null) {
+            Object.entries(value as Record<string, unknown>).forEach(
+              ([k, v]) => {
+                if (v && String(v).trim()) {
+                  profileItems.push(`${k}: ${v}`);
+                }
+              }
+            );
+          }
+        });
+        if (profileItems.length > 0) {
+          memoryContext = "- 用户画像: " + profileItems.slice(0, 5).join("；");
+        }
+      }
+
+      if (request.selectedBlocks && request.selectedBlocks.length > 0) {
+        const memoryRes = await memoryQuery({
+          blocks: request.selectedBlocks,
+          limit: 10,
+        });
+        if (memoryRes.episodes && memoryRes.episodes.length > 0) {
+          const episodesStr = memoryRes.episodes
+            .map(
+              (ep) =>
+                `- ${ep.summary || ep.content.slice(0, 150)}${ep.block ? ` [${ep.block}]` : ""}`
+            )
+            .join("\n");
+          memoryContext += (memoryContext ? "\n" : "") + episodesStr;
+        }
+      } else {
+        const recentRes = await memoryQuery({
+          limit: 3,
+        });
+        if (recentRes.episodes && recentRes.episodes.length > 0) {
+          const episodesStr = recentRes.episodes
+            .map(
+              (ep) =>
+                `- ${ep.summary || ep.content.slice(0, 150)}${ep.block ? ` [${ep.block}]` : ""}`
+            )
+            .join("\n");
+          memoryContext += (memoryContext ? "\n" : "") + episodesStr;
+        }
+      }
+    } catch (e) {
+      console.warn("[Madoka BG] Failed to load memory context:", e);
+    }
+
+    // Build messages with context
+    const messages = await handleChat(userContent, request.history || [], {
+      pageContent: pageContent || undefined,
+      searchContext: searchContext || undefined,
+      memoryContext: memoryContext || undefined,
+      systemContext: systemContext || undefined,
+      requestMemoryTags: shouldRequestMemoryTags,
+      images: request.images,
+    });
+
+    // Call API with streaming
+    sendToUI({ action: "status", message: null }); // Clear status
+
+    let fullResponse = "";
+    await callTongyiAPI(messages, (chunk, content) => {
+      fullResponse = content;
+      sendToUI({
+        action: "streamChunk",
+        chunk,
+        content,
+      });
+    });
+
+    // Send completion message
+    sendToUI({
+      action: "streamEnd",
+      content: fullResponse,
+      searchContext: searchContext
+        ? {
+            query: searchContext.query,
+            engine: searchContext.engine,
+            count: searchContext.results.length,
+          }
+        : null,
+    });
+
+    // Auto-save memory after conversation ends
+    if (shouldRequestMemoryTags) {
+      try {
+        const memoryMatch = fullResponse.match(/<!--MEMORY:([\s\S]*?)-->/);
+        if (memoryMatch) {
+          const memoryData = JSON.parse(memoryMatch[1]);
+          const { summary, topics, block, subBlock, shortTitle, profile } =
+            memoryData;
+
+          const conversationId =
+            sender.tab?.id?.toString() || "sidepanel-" + Date.now();
+
+          const assistantContent = fullResponse
+            .replace(/<!--MEMORY:[\s\S]*?-->/, "")
+            .trim();
+
+          const contentAnalysis = analyzeContentForMemory(
+            userContent,
+            assistantContent
+          );
+
+          console.log(
+            "[Madoka BG] ========== Memory Content Analysis =========="
+          );
+          console.log("[Madoka BG] Total Score:", contentAnalysis.totalScore);
+          console.log("[Madoka BG] Threshold:", contentAnalysis.threshold);
+          console.log(
+            "[Madoka BG] Is Worth Remembering:",
+            contentAnalysis.isWorthRemembering
+          );
+
+          if (
+            contentAnalysis.isWorthRemembering &&
+            summary &&
+            block &&
+            shortTitle
+          ) {
+            await memoryAddEpisode({
+              conversationId,
+              userContent,
+              assistantContent,
+              sourceUrl: sender.tab?.url,
+              pageTitle: sender.tab?.title,
+              tags: {
+                shouldPersist: true,
+                summary,
+                topics: topics || [],
+                memoryType: "long",
+                block,
+                subBlock,
+                shortTitle,
+              },
+              profileUpdates: profile,
+            });
+
+            console.log(
+              "[Madoka BG] ✅ Memory saved for conversation:",
+              conversationId
+            );
+          }
+        }
+      } catch (e) {
+        console.log(
+          "[Madoka BG] Memory auto-save skipped:",
+          (e as Error).message
+        );
+      }
+    }
+
+    // Detect memory usage and adjust weights
+    if (
+      shouldRequestMemoryTags &&
+      request.selectedBlocks &&
+      request.selectedBlocks.length > 0
+    ) {
+      try {
+        const carriedMemoriesRes = await memoryQuery({
+          blocks: request.selectedBlocks,
+          limit: 10,
+        });
+
+        if (
+          carriedMemoriesRes.episodes &&
+          carriedMemoriesRes.episodes.length > 0
+        ) {
+          const usageResult = detectMemoryUsage(
+            fullResponse,
+            carriedMemoriesRes.episodes
+          );
+
+          for (const episode of carriedMemoriesRes.episodes) {
+            const wasUsed = usageResult.usedMemories.includes(episode.uid);
+            const weightAdjustment = calculateWeightAdjustment(
+              episode,
+              wasUsed
+            );
+
+            if (weightAdjustment !== 0) {
+              const newWeight = Math.max(
+                0.1,
+                Math.min(1.0, episode.weight + weightAdjustment)
+              );
+              await memoryUpdate(episode.uid, { weight: newWeight });
+            }
+          }
+        }
+      } catch (e) {
+        console.warn(
+          "[Madoka BG] Memory usage detection failed:",
+          (e as Error).message
+        );
+      }
+    }
+  } catch (e) {
+    console.error("[Madoka BG] Send messages failed:", e);
+    sendToUI({
+      action: "error",
+      message: (e as Error).message,
+    });
+  }
 }
 
 // Initialize on install/update

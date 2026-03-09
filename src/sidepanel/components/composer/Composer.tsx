@@ -19,7 +19,7 @@ import { ImageViewer } from '../ImageViewer'
 // import { PdfTranslator } from '../PdfTranslator' // 暂时隐藏 PDF 翻译功能
 import { onBackgroundMessage } from '../../../shared/messaging'
 import type { AnyContextRef } from '../../../shared/context-types'
-import type { BackgroundMessage } from '../../../shared/types'
+import type { BackgroundMessage, MessageItem, ResourceInfo } from '../../../shared/types'
 
 export function Composer() {
   const {
@@ -38,7 +38,7 @@ export function Composer() {
   
   const { showToast } = useToast()
   
-  const { sendMessage, isResponding, searchStatus } = useChat()
+  const { sendMessages, isResponding, searchStatus } = useChat()
   const selectedBlocks = activeConversation?.selectedBlocks || []
   
   // 提示词模板管理
@@ -55,7 +55,6 @@ export function Composer() {
   const [input, setInput] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerQuery, setPickerQuery] = useState('')
-  const [atPosition, setAtPosition] = useState<number | null>(null)
   const [isFocused, setIsFocused] = useState(false)
   const [isOptimizing, setIsOptimizing] = useState(false)
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false)
@@ -84,7 +83,6 @@ export function Composer() {
         }
         setPickerOpen(false);
         setPickerQuery("");
-        setAtPosition(null);
       }
     };
 
@@ -150,7 +148,6 @@ export function Composer() {
           if (!queryAfterAt.includes(" ")) {
             setPickerOpen(true);
             setPickerQuery(queryAfterAt);
-            setAtPosition(atIndex);
             return;
           }
         }
@@ -159,7 +156,6 @@ export function Composer() {
       if (pickerOpen) {
         setPickerOpen(false);
         setPickerQuery("");
-        setAtPosition(null);
       }
     },
     [pickerOpen],
@@ -177,13 +173,9 @@ export function Composer() {
         resolveContextRef(ref);
       }
 
-      if (atPosition !== null) {
-        const cursorPos = textareaRef.current?.selectionStart || 0;
-        const newInput = input.slice(0, atPosition) + input.slice(cursorPos);
-        setInput(newInput);
-        setPickerQuery("");
-        setAtPosition(null);
-      }
+      // 简化逻辑：只关闭 picker，不再修改输入框内容
+      setPickerOpen(false);
+      setPickerQuery("");
 
       textareaRef.current?.focus();
     },
@@ -191,8 +183,6 @@ export function Composer() {
       addContextRef,
       removeContextRef,
       resolveContextRef,
-      atPosition,
-      input,
       attachedContext.refs,
     ],
   );
@@ -201,7 +191,6 @@ export function Composer() {
   const handleClosePicker = useCallback(() => {
     setPickerOpen(false);
     setPickerQuery("");
-    setAtPosition(null);
     textareaRef.current?.focus();
   }, []);
 
@@ -209,9 +198,8 @@ export function Composer() {
   const handleOpenContextPicker = useCallback(() => {
     setPickerOpen(true);
     setPickerQuery("");
-    setAtPosition(input.length);
     textareaRef.current?.focus();
-  }, [input.length]);
+  }, []);
 
   // 区域截图：在页面拖拽选择区域后裁剪并附加
   const handleCaptureScreenshot = useCallback(async () => {
@@ -266,37 +254,64 @@ export function Composer() {
 
     // 使用纯净输入内容（不添加前缀）
     const userInput = input.trim() || "请描述或分析这张截图中的内容。";
-    const parts: string[] = [];
+
+    // 构建消息数组
+    const messages: MessageItem[] = [];
 
     // 网页划线引用（当前选中文本，实时同步）
+    const resourceInfos: ResourceInfo[] = [];
     try {
       const { currentSelection } = await chrome.storage.session.get("currentSelection");
       if (currentSelection?.text?.trim()) {
-        parts.push(
-          `--- 网页划线引用 from: ${currentSelection.title || currentSelection.url} ---\n"${currentSelection.text.trim()}"\n`
-        );
+        resourceInfos.push({
+          file_name: currentSelection.title || "网页选中文本",
+          file_format: "text/plain",
+          url: currentSelection.url,
+          id: `selection-${Date.now()}`,
+          content: currentSelection.text.trim(),
+          type: "webpage_selection"
+        });
       }
     } catch {
       /* ignore */
     }
 
+    // 添加上下文引用
     if (attachedContext.refs.length > 0) {
       for (const ref of attachedContext.refs) {
         const content = attachedContext.resolvedContent[ref.id];
-        if (content) {
-          parts.push(`--- Context from: ${ref.title} (${ref.url}) ---\n${content}\n`);
-        } else {
-          parts.push(`--- Reference: ${ref.title} (${ref.url}) ---\n[Content not loaded]\n`);
-        }
+        resourceInfos.push({
+          file_name: ref.title,
+          file_format: "text/plain",
+          url: ref.url,
+          id: ref.id,
+          content: content || "[Content not loaded]",
+          type: ref.type
+        });
       }
     }
 
-    const messageContent =
-      parts.length > 0
-        ? `${parts.join("\n")}\n--- User Query ---\n${userInput}`
-        : userInput;
+    // 如果有上下文引用，添加 context/reference 消息
+    if (resourceInfos.length > 0) {
+      messages.push({
+        role: "user",
+        mime_type: "context/reference",
+        meta_data: {
+          resource_infos: resourceInfos,
+          ori_query: userInput
+        }
+      });
+    }
 
-    sendMessage(messageContent, attachedImages.length > 0 ? attachedImages : undefined);
+    // 添加用户输入消息
+    messages.push({
+      role: "user",
+      content: userInput,
+      mime_type: "text/plain"
+    });
+
+    // 调用 sendMessages 发送消息数组
+    sendMessages(messages, attachedImages.length > 0 ? attachedImages : undefined);
 
     setInput("");
     clearContextRefs();
@@ -305,7 +320,7 @@ export function Composer() {
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
-  }, [input, isResponding, attachedContext, attachedImages, sendMessage, clearContextRefs]);
+  }, [input, isResponding, attachedContext, attachedImages, sendMessages, clearContextRefs]);
 
   // 键盘处理
   const handleKeyDown = useCallback(
