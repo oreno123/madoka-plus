@@ -16,7 +16,7 @@ interface MessageProps {
 
 export function Message({ message }: MessageProps) {
   const [viewingImage,setViewingImage] = useState<string | null>(null)
-  const { role, content, images, searchResults, githubItems, isStreaming } = message
+  const { role, content, images, searchResults, githubItems, isStreaming, resource_infos } = message
   
   const isUser = role === 'user'
   const isSystem = role === 'system'
@@ -177,6 +177,29 @@ export function Message({ message }: MessageProps) {
           />
         )}
       </motion.div>
+
+      {/* 用户消息的引用标签 */}
+      {isUser && resource_infos && resource_infos.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 justify-end max-w-[85%]">
+          {resource_infos.map((ref) => (
+            <a
+              key={ref.id}
+              href={ref.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-full text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors"
+              title={ref.file_name}
+            >
+              {ref.favicon ? (
+                <img src={ref.favicon} alt="" className="w-3 h-3 rounded" />
+              ) : (
+                <span>📎</span>
+              )}
+              <span className="max-w-[100px] truncate">{ref.file_name}</span>
+            </a>
+          ))}
+        </div>
+      )}
       {/*image*/}
       <AnimatePresence>
         {viewingImage && (

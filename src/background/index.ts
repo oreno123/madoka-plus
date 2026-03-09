@@ -1481,18 +1481,52 @@ async function handleSendMessagesRequest(
       hasImages: !!request.images?.length,
     });
 
-    // Build system context from context references
-    let systemContext = "";
-    if (contextRefs.length > 0) {
-      const parts = ["You have access to the following context references:"];
+    // Build system context from context references (current request + recent history for multi-turn)
+    // 优化：仅保留最近 N 轮引用 + 单条内容截断，降低 token 消耗
+    const MAX_CONTEXT_REF_TURNS = 2; // 仅从最近 2 条带引用的用户消息中取
+    const MAX_CONTEXT_REF_CONTENT_LEN = 10000; // 单条引用内容最大字符数
 
-      for (const ref of contextRefs) {
-        const infos = ref.meta_data?.resource_infos || [];
-        for (const info of infos) {
-          parts.push(`\n[${info.file_name}] (${info.url}):\n${info.content}`);
-        }
+    const truncateContent = (s: string, maxLen: number) =>
+      s.length <= maxLen ? s : s.slice(0, maxLen) + "\n\n...(内容已截断)";
+
+    const allResourceInfos: Array<{ id: string; file_name: string; url: string; content: string }> = [];
+    const seenIds = new Set<string>();
+
+    const addInfo = (info: { id: string; file_name: string; url: string; content: string }) => {
+      if (seenIds.has(info.id)) return;
+      seenIds.add(info.id);
+      allResourceInfos.push({
+        ...info,
+        content: truncateContent(info.content, MAX_CONTEXT_REF_CONTENT_LEN),
+      });
+    };
+
+    // 1. From current request's context/reference messages
+    for (const ref of contextRefs) {
+      const infos = ref.meta_data?.resource_infos || [];
+      for (const info of infos) {
+        addInfo(info);
       }
+    }
 
+    // 2. From history: 仅最近 N 条带引用的用户消息（降低多轮对话 token 消耗）
+    const history = request.history || [];
+    const userMsgsWithRefs = history.filter(
+      (m) => m.role === "user" && m.resource_infos?.length
+    );
+    const recentUserMsgsWithRefs = userMsgsWithRefs.slice(-MAX_CONTEXT_REF_TURNS);
+    for (const msg of recentUserMsgsWithRefs) {
+      for (const info of msg.resource_infos || []) {
+        addInfo(info);
+      }
+    }
+
+    let systemContext = "";
+    if (allResourceInfos.length > 0) {
+      const parts = ["You have access to the following context references:"];
+      for (const info of allResourceInfos) {
+        parts.push(`\n[${info.file_name}] (${info.url}):\n${info.content}`);
+      }
       systemContext = parts.join("\n");
     }
 

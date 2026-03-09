@@ -286,7 +286,8 @@ export function Composer() {
           url: ref.url,
           id: ref.id,
           content: content || "[Content not loaded]",
-          type: ref.type
+          type: ref.type,
+          favicon: ref.favicon
         });
       }
     }
@@ -310,8 +311,8 @@ export function Composer() {
       mime_type: "text/plain"
     });
 
-    // 调用 sendMessages 发送消息数组
-    sendMessages(messages, attachedImages.length > 0 ? attachedImages : undefined);
+    // 调用 sendMessages 发送消息数组（含 resource_infos 用于展示与多轮对话）
+    sendMessages(messages, attachedImages.length > 0 ? attachedImages : undefined, resourceInfos);
 
     setInput("");
     clearContextRefs();

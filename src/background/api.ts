@@ -3,7 +3,7 @@
  * Includes AI-based smart search and keyword extraction
  */
 
-import type { SearchContext } from '../shared/types'
+import type { SearchContext, ResourceInfo } from '../shared/types'
 import {
   SYSTEM_PROMPT,
   CONDENSE_QUESTION_PROMPT,
@@ -92,11 +92,13 @@ export function buildStructuredMessage(
   return JSON.stringify(messageObj, null, 2)
 }
 
-/** 历史消息格式（支持多模态） */
+/** 历史消息格式（支持多模态与上下文引用） */
 export type HistoryMessage = {
   role: string
   content: string
   images?: string[]
+  /** 用户消息引用的上下文，用于多轮对话时保持引用 */
+  resource_infos?: ResourceInfo[]
 }
 
 /**

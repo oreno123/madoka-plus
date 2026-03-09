@@ -24,6 +24,8 @@ export interface Message {
   isStreaming?: boolean;
   /** 用户消息附带的截图（base64 data URL，用于多模态输入与展示） */
   images?: string[];
+  /** 用户消息引用的上下文（用于展示与多轮对话） */
+  resource_infos?: ResourceInfo[];
 }
 
 // 搜索结果
@@ -197,6 +199,8 @@ export interface ResourceInfo {
   id: string;
   content: string;
   type: string;
+  /** Favicon URL，用于展示 */
+  favicon?: string;
 }
 
 // 消息项（支持 mime_type 和 meta_data）

@@ -6,7 +6,7 @@
 import { useCallback } from "react";
 import { useChatContext } from "../context/ChatContext";
 import { getActiveTab, sendGitHubSearch } from "../../shared/messaging";
-import { MessageItem } from "../../shared/types";
+import { MessageItem, ResourceInfo } from "../../shared/types";
 
 const GITHUB_CMD_PREFIX = /^\/(github|find|找项目)\s+/i;
 
@@ -117,7 +117,7 @@ export function useChat() {
   );
 
   const sendMessages = useCallback(
-    async (messages: MessageItem[], images?: string[]) => {
+    async (messages: MessageItem[], images?: string[], resourceInfos?: ResourceInfo[]) => {
       if ((!messages.length && !images?.length) || state.isResponding) return;
 
       const forceSearch = state.forceSearch;
@@ -126,8 +126,8 @@ export function useChat() {
       const userMessage = messages.find(m => m.mime_type === "text/plain");
       const userContent = userMessage?.content || "";
 
-      // 添加用户消息到对话历史
-      addMessage({ role: "user", content: userContent, images });
+      // 添加用户消息到对话历史（含 resource_infos 用于展示与多轮对话）
+      addMessage({ role: "user", content: userContent, images, resource_infos: resourceInfos });
 
       dispatch({ type: "SET_STATUS", payload: "responding" });
       startResponse();
@@ -141,6 +141,7 @@ export function useChat() {
             role: m.role,
             content: m.content,
             ...(m.role === "user" && m.images?.length ? { images: m.images } : {}),
+            ...(m.role === "user" && m.resource_infos?.length ? { resource_infos: m.resource_infos } : {}),
           })) || [];
 
       const useSmartChat = mode === "chat";
@@ -168,6 +169,7 @@ export function useChat() {
     },
     [
       state,
+      addMessage,
       startResponse,
       finishResponse,
       dispatch,
