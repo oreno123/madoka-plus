@@ -795,6 +795,10 @@ body {
 .markdown-content {
   line-height: 1.7;
   color: inherit;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  max-width: 100%;
+  min-width: 0;
 }
 
 /* Headings with better visual hierarchy - Homuro style */
@@ -849,15 +853,20 @@ body {
   margin-bottom: 0.85em;
 }
 
-/* Enhanced lists */
+/* Enhanced lists - 防止窄屏时溢出 */
 .markdown-content ul,
 .markdown-content ol {
   padding-left: 1.75em;
   margin-bottom: 0.85em;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  max-width: 100%;
 }
 
 .markdown-content li {
   margin-bottom: 0.35em;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .markdown-content li::marker {

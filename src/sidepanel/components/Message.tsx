@@ -9,6 +9,7 @@ import { marked } from 'marked'
 import type { Message as MessageType, GitHubRepoItem } from '../../shared/types'
 import { variants } from '../styles/animations'
 import { ImageViewer } from './ImageViewer'
+import { MessageActionBar } from './MessageAction'
 import { useState } from 'react'
 interface MessageProps {
   message: MessageType
@@ -156,7 +157,7 @@ export function Message({ message }: MessageProps) {
               ? 'max-w-[85%] message-system rounded-lg'
               : 'w-full message-assistant rounded-bl-md'
           }
-          rounded-2xl px-4 py-3 text-sm relative overflow-hidden
+          min-w-0 rounded-2xl px-4 py-3 text-sm relative overflow-hidden
           ${isStreaming ? 'min-h-[2.5rem]' : ''}
         `}
         onClick={(e) => e.stopPropagation()}
@@ -165,7 +166,7 @@ export function Message({ message }: MessageProps) {
       >
         {/* Background gradient overlay */}
         <div className="message-bg absolute inset-0 -z-10" />
-        
+
         {renderContent()}
 
         {/* Streaming cursor */}
@@ -177,6 +178,11 @@ export function Message({ message }: MessageProps) {
           />
         )}
       </motion.div>
+
+      {/* 功能栏 - 只在 AI 消息且非流式状态下显示 */}
+      {!isUser && !isSystem && !isStreaming && (
+        <MessageActionBar messageId={message.id} content={content} />
+      )}
 
       {/* 用户消息的引用标签 */}
       {isUser && resource_infos && resource_infos.length > 0 && (

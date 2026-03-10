@@ -120,11 +120,57 @@ export function useChat() {
     async (messages: MessageItem[], images?: string[], resourceInfos?: ResourceInfo[]) => {
       if ((!messages.length && !images?.length) || state.isResponding) return;
 
-      const forceSearch = state.forceSearch;
-
       // 提取用户输入消息（mime_type: "text/plain"）
       const userMessage = messages.find(m => m.mime_type === "text/plain");
       const userContent = userMessage?.content || "";
+
+      // ===== GitHub 搜索处理 =====
+      if (state.forceGitHubSearch) {
+        const trimmed = userContent.trim();
+        const githubMatch = trimmed.match(GITHUB_CMD_PREFIX);
+        const isGitHubSearch = state.forceGitHubSearch || !!githubMatch;
+
+        if (isGitHubSearch) {
+          const userQuery = githubMatch
+            ? trimmed.replace(GITHUB_CMD_PREFIX, "").trim()
+            : trimmed;
+
+          // 显示纯净内容（不含前缀）
+          const displayContent = githubMatch
+            ? trimmed.replace(GITHUB_CMD_PREFIX, "").trim()
+            : trimmed;
+
+          addMessage({ role: "user", content: displayContent, images });
+          dispatch({ type: "SET_STATUS", payload: "responding" });
+          startResponse();
+
+          if (!userQuery) {
+            finishResponse("请输入要搜索的项目描述，例如：Python 异步 Web 框架");
+            dispatch({ type: "SET_FORCE_GITHUB_SEARCH", payload: false });
+            return;
+          }
+
+          try {
+            const res = await sendGitHubSearch(userQuery);
+            if (res.success && res.items?.length) {
+              finishResponse(`找到以下项目（搜索串: ${res.query}）：`, res.items);
+            } else {
+              finishResponse(
+                res.error ? `搜索失败: ${res.error}` : "未找到相关项目",
+              );
+            }
+          } catch (e) {
+            finishResponse(`请求失败：${(e as Error).message}`);
+          }
+
+          // 搜索完成后重置标志
+          dispatch({ type: "SET_FORCE_GITHUB_SEARCH", payload: false });
+          return; // 提前返回，不走普通聊天流程
+        }
+      }
+      // ===== GitHub 搜索处理结束 =====
+
+      const forceSearch = state.forceSearch;
 
       // 添加用户消息到对话历史（含 resource_infos 用于展示与多轮对话）
       addMessage({ role: "user", content: userContent, images, resource_infos: resourceInfos });

@@ -158,6 +158,7 @@ const initialState: AppState = {
 
 type AppAction =
   // Conversation actions
+  | { type: "DELETE_MESSAGE"; payload: string }
   | { type: "SET_CONVERSATIONS"; payload: Conversation[] }
   | { type: "ADD_CONVERSATION"; payload: Conversation }
   | { type: "DELETE_CONVERSATION"; payload: string }
@@ -176,12 +177,17 @@ type AppAction =
       type: "UPDATE_MESSAGE";
       payload: { id: string; content: string; githubItems?: GitHubRepoItem[] };
     }
+  | { type: "DELETE_MESSAGE"; payload: string }
+  | {
+      type: "DELETE_MESSAGES_RANGE";
+      payload: { startIndex: number; endIndex: number };
+    }
   | { type: "CLEAR_MESSAGES" }
   | {
       type: "FINISH_RESPONSE";
-      payload: 
-      | string
-      | { content: string; githubItems?: GitHubRepoItem[]; messageId?: string };
+      payload:
+        | string
+        | { content: string; githubItems?: GitHubRepoItem[]; messageId?: string };
     }
   // UI actions
   | { type: "SET_THEME"; payload: Theme }
@@ -255,6 +261,14 @@ function updateActiveConversation(
 
 function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
+    // Delete message action
+    case "DELETE_MESSAGE":
+      return updateActiveConversation(state, (conv) => ({
+        ...conv,
+        messages: conv.messages.filter((m) => m.id !== action.payload),
+        updatedAt: Date.now(),
+      }));
+
     // Conversation actions
     case "SET_CONVERSATIONS":
       return { ...state, conversations: action.payload };
@@ -345,6 +359,23 @@ function appReducer(state: AppState, action: AppAction): AppState {
               }
             : msg,
         ),
+      }));
+
+    case "DELETE_MESSAGE":
+      return updateActiveConversation(state, (conv) => ({
+        ...conv,
+        messages: conv.messages.filter((m) => m.id !== action.payload),
+        updatedAt: Date.now(),
+      }));
+
+    case "DELETE_MESSAGES_RANGE":
+      return updateActiveConversation(state, (conv) => ({
+        ...conv,
+        messages: conv.messages.filter(
+          (_, index) =>
+            index < action.payload.startIndex || index > action.payload.endIndex
+        ),
+        updatedAt: Date.now(),
       }));
 
     case "CLEAR_MESSAGES":
@@ -634,6 +665,9 @@ interface ChatContextType {
   addMessage: (message: Omit<Message, "id" | "timestamp">) => string;
   updateMessage: (id: string, content: string) => void;
   clearMessages: () => void;
+  deleteMessage: (id: string) => void;
+  deleteMessagePair: (assistantMessageId: string) => void;
+  regenerateMessage: (messageId: string) => void;
 
   // UI methods
   setView: (view: ViewState) => void;
@@ -814,6 +848,93 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const clearMessages = useCallback(() => {
     dispatch({ type: "CLEAR_MESSAGES" });
   }, []);
+
+  const deleteMessage = useCallback((id: string) => {
+    dispatch({ type: "DELETE_MESSAGE", payload: id });
+  }, []);
+
+  const deleteMessagePair = useCallback((assistantMessageId: string) => {
+    const conv = getActiveConversation(state);
+    if (!conv) return;
+
+    // 找到 AI 消息的索引
+    const assistantIndex = conv.messages.findIndex((m) => m.id === assistantMessageId);
+    if (assistantIndex === -1) return;
+
+    // 验证是 AI 消息
+    if (conv.messages[assistantIndex].role !== "assistant") {
+      // 如果不是 AI 消息，只删除该消息
+      dispatch({ type: "DELETE_MESSAGE", payload: assistantMessageId });
+      return;
+    }
+
+    // 找到对应的用户消息（AI 消息前最近的一条用户消息）
+    let userMessageIndex = -1;
+    for (let i = assistantIndex - 1; i >= 0; i--) {
+      if (conv.messages[i].role === "user") {
+        userMessageIndex = i;
+        break;
+      }
+    }
+
+    if (userMessageIndex === -1) {
+      // 没有找到用户消息，只删除 AI 消息
+      dispatch({ type: "DELETE_MESSAGE", payload: assistantMessageId });
+      return;
+    }
+
+    // 删除从用户消息到 AI 消息的所有消息
+    dispatch({
+      type: "DELETE_MESSAGES_RANGE",
+      payload: { startIndex: userMessageIndex, endIndex: assistantIndex },
+    });
+  }, [state]);
+
+  const regenerateMessage = useCallback(
+    (messageId: string) => {
+      const conv = getActiveConversation(state);
+      if (!conv) return;
+
+      // 找到当前消息的索引
+      const messageIndex = conv.messages.findIndex((m) => m.id === messageId);
+      if (messageIndex === -1) return;
+
+      // 找到上一条用户消息
+      let userMessageIndex = -1;
+      for (let i = messageIndex - 1; i >= 0; i--) {
+        if (conv.messages[i].role === "user") {
+          userMessageIndex = i;
+          break;
+        }
+      }
+
+      if (userMessageIndex === -1) return;
+
+      const userMessage = conv.messages[userMessageIndex];
+
+      // 删除从用户消息到当前消息的所有消息
+      dispatch({
+        type: "DELETE_MESSAGES_RANGE",
+        payload: { startIndex: userMessageIndex, endIndex: messageIndex },
+      });
+
+      // 重新发送用户消息
+      // 使用 setTimeout 确保删除操作完成后再发送
+      setTimeout(() => {
+        // 触发消息发送逻辑，传递完整的用户消息信息
+        window.dispatchEvent(
+          new CustomEvent("regenerateMessage", {
+            detail: {
+              content: userMessage.content,
+              images: userMessage.images,
+              resource_infos: userMessage.resource_infos,
+            },
+          }),
+        );
+      }, 0);
+    },
+    [state],
+  );
 
   // ============ UI Methods ============
 
@@ -1323,6 +1444,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     addMessage,
     updateMessage,
     clearMessages,
+    deleteMessage,
+    deleteMessagePair,
+    regenerateMessage,
     setView,
     setMode,
     setTheme,

@@ -323,6 +323,46 @@ export function Composer() {
     }
   }, [input, isResponding, attachedContext, attachedImages, sendMessages, clearContextRefs]);
 
+  // 监听重新生成消息事件
+  useEffect(() => {
+    const handleRegenerate = (e: CustomEvent<{
+      content: string;
+      images?: string[];
+      resource_infos?: ResourceInfo[];
+    }>) => {
+      // 直接发送，不经过输入框
+      const messages: MessageItem[] = [];
+
+      // 如果有 resource_infos，添加 context/reference 消息
+      if (e.detail.resource_infos && e.detail.resource_infos.length > 0) {
+        messages.push({
+          role: "user",
+          mime_type: "context/reference",
+          meta_data: {
+            resource_infos: e.detail.resource_infos,
+            ori_query: e.detail.content
+          }
+        });
+      }
+
+      // 添加用户输入消息
+      messages.push({
+        role: "user",
+        content: e.detail.content,
+        mime_type: "text/plain"
+      });
+
+      // 直接发送
+      sendMessages(messages, e.detail.images, e.detail.resource_infos);
+    };
+
+    window.addEventListener("regenerateMessage", handleRegenerate as EventListener);
+
+    return () => {
+      window.removeEventListener("regenerateMessage", handleRegenerate as EventListener);
+    };
+  }, [sendMessages]);
+
   // 键盘处理
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
