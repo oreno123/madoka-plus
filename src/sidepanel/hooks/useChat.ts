@@ -5,10 +5,43 @@
 
 import { useCallback } from "react";
 import { useChatContext } from "../context/ChatContext";
-import { getActiveTab, sendGitHubSearch } from "../../shared/messaging";
+import { getActiveTab, sendGitHubSearch, sendToBackground } from "../../shared/messaging";
 import { MessageItem, ResourceInfo } from "../../shared/types";
+import {
+  getAllToolsFromServers,
+  setMCPToolToServerForSession,
+} from "../lib/mcpClient";
 
 const GITHUB_CMD_PREFIX = /^\/(github|find|找项目)\s+/i;
+
+/** 获取 MCP 工具并设置会话映射，返回 tools / prompt / toolToServer 供 Background 使用 */
+async function fetchMCPToolsForChat(): Promise<{
+  mcpTools: Array<{ type: "function"; function: Record<string, unknown> }>;
+  mcpToolsPrompt: string;
+  mcpToolToServer: Record<string, string>;
+} | null> {
+  try {
+    const res = await sendToBackground<{
+      success: boolean;
+      servers?: Array<{ id: string; name: string; url: string; enabled: boolean; authType?: string }>;
+      tokens?: Record<string, string>;
+    }>({ action: "mcpGetConfig" });
+    if (!res.success || !res.servers?.length) return null;
+    const { tools, toolsPrompt, toolToServer } = await getAllToolsFromServers(
+      res.servers as Parameters<typeof getAllToolsFromServers>[0],
+      res.tokens || {}
+    );
+    if (!tools.length) return null;
+    setMCPToolToServerForSession(toolToServer);
+    return {
+      mcpTools: tools,
+      mcpToolsPrompt: toolsPrompt,
+      mcpToolToServer: Object.fromEntries(toolToServer),
+    };
+  } catch {
+    return null;
+  }
+}
 
 export function useChat() {
   const {
@@ -83,6 +116,7 @@ export function useChat() {
           })) || [];
 
       const useSmartChat = mode === "chat";
+      const mcpToolsPayload = await fetchMCPToolsForChat();
 
       chrome.runtime.sendMessage({
         action: useSmartChat ? "smartChat" : "chat",
@@ -95,6 +129,11 @@ export function useChat() {
         tabId: tab?.id,
         autoReadPage: useSmartChat && !pageContent,
         selectedBlocks,
+        ...(mcpToolsPayload && {
+          mcpTools: mcpToolsPayload.mcpTools,
+          mcpToolsPrompt: mcpToolsPayload.mcpToolsPrompt,
+          mcpToolToServer: mcpToolsPayload.mcpToolToServer,
+        }),
       });
 
       if (forceSearch) {
@@ -191,6 +230,7 @@ export function useChat() {
           })) || [];
 
       const useSmartChat = mode === "chat";
+      const mcpToolsPayload = await fetchMCPToolsForChat();
 
       chrome.runtime.sendMessage({
         action: "sendMessages",
@@ -203,6 +243,11 @@ export function useChat() {
         tabId: tab?.id,
         autoReadPage: useSmartChat && !pageContent,
         selectedBlocks,
+        ...(mcpToolsPayload && {
+          mcpTools: mcpToolsPayload.mcpTools,
+          mcpToolsPrompt: mcpToolsPayload.mcpToolsPrompt,
+          mcpToolToServer: mcpToolsPayload.mcpToolToServer,
+        }),
       });
 
       if (forceSearch) {

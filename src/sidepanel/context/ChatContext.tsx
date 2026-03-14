@@ -38,6 +38,11 @@ import type {
 } from "../../shared/context-types";
 import { emptyAttachedContext } from "../../shared/context-types";
 import { onBackgroundMessage, sendToBackground } from "../../shared/messaging";
+import {
+  getMCPToolToServerForSession,
+  callMCPToolOnServer,
+} from "../lib/mcpClient";
+import { FORBIDDEN_TOOL_PATTERNS } from "../../shared/constants";
 import type { Theme } from "../styles/theme";
 import { initializeTheme, setTheme as setDocTheme } from "../styles/theme";
 
@@ -1310,6 +1315,47 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       console.error("[ChatContext] Failed to fetch current page:", e);
       return null;
     }
+  }, []);
+
+  // ============ MCP Tool Call Listener（需 sendResponse，单独注册） ============
+
+  useEffect(() => {
+    const listener = (
+      message: { action?: string; name?: string; args?: Record<string, unknown> },
+      _sender: chrome.runtime.MessageSender,
+      sendResponse: (response: unknown) => void
+    ) => {
+      if (message.action !== "mcpCallTool") return false;
+      (async () => {
+        try {
+          if (FORBIDDEN_TOOL_PATTERNS.test(message.name || "")) {
+            sendResponse({ success: false, error: "Madoka 不支持删除类操作" });
+            return;
+          }
+          const toolToServer = getMCPToolToServerForSession();
+          if (!toolToServer) {
+            sendResponse({ success: false, error: "No MCP session" });
+            return;
+          }
+          const serverId = toolToServer.get(message.name || "");
+          if (!serverId) {
+            sendResponse({ success: false, error: `Tool ${message.name} not found` });
+            return;
+          }
+          const result = await callMCPToolOnServer(
+            serverId,
+            message.name || "",
+            message.args || {}
+          );
+          sendResponse({ success: true, result });
+        } catch (e) {
+          sendResponse({ success: false, error: (e as Error).message });
+        }
+      })();
+      return true; // 保持通道以支持异步 sendResponse
+    };
+    chrome.runtime.onMessage.addListener(listener);
+    return () => chrome.runtime.onMessage.removeListener(listener);
   }, []);
 
   // ============ Background Message Listener ============

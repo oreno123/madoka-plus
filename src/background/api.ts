@@ -3,9 +3,10 @@
  * Includes AI-based smart search and keyword extraction
  */
 
-import type { SearchContext, ResourceInfo } from '../shared/types'
+import type { SearchContext, ResourceInfo, OpenAITool } from '../shared/types'
 import {
   SYSTEM_PROMPT,
+  MCP_TOOL_RULES,
   CONDENSE_QUESTION_PROMPT,
   FOLLOW_UP_INDICATORS,
   CONDENSE_MAX_HISTORY_TURNS,
@@ -114,6 +115,7 @@ export async function handleChat(
     requestMemoryTags?: boolean
     memoryContext?: string
     systemContext?: string
+    mcpToolsPrompt?: string
     images?: string[]
   } = {}
 ): Promise<ChatMessage[]> {
@@ -128,6 +130,11 @@ export async function handleChat(
   // Add system context (from context references) if provided
   if (options.systemContext) {
     systemContent = systemContent + '\n\n' + options.systemContext
+  }
+  // Add MCP tools description if provided
+  if (options.mcpToolsPrompt) {
+    systemContent = systemContent + '\n\n[MCP 可用工具]\n' + options.mcpToolsPrompt
+    systemContent = systemContent + '\n\n' + MCP_TOOL_RULES
   }
   const messages: ChatMessage[] = [{ role: 'system', content: systemContent }]
 
@@ -256,6 +263,179 @@ export async function callTongyiAPI(
         }
       }
     }
+  }
+
+  return fullContent
+}
+
+/** 工具调用消息格式（OpenAI 兼容） */
+type ToolCallMessage = {
+  role: 'assistant'
+  content: string | null
+  tool_calls?: Array<{
+    id: string
+    type: 'function'
+    function: { name: string; arguments: string }
+  }>
+}
+type ToolResultMessage = {
+  role: 'tool'
+  tool_call_id: string
+  content: string
+}
+
+/** 用于 API 的扩展消息类型 */
+export type ChatMessageWithTools = ChatMessage | ToolCallMessage | ToolResultMessage
+
+/**
+ * 执行带 MCP 工具调用的通义 API（支持 tool_calls 循环）
+ */
+export async function callTongyiAPIWithTools(
+  messages: ChatMessage[],
+  tools: OpenAITool[],
+  onChunk: (chunk: string, content: string) => void,
+  mcpCallTool: (name: string, args: Record<string, unknown>) => Promise<string>
+): Promise<string> {
+  const config = await getConfig()
+  if (!config.apiKey) {
+    throw new Error('请先配置 API Key，在设置中填写您的通义千问 API Key')
+  }
+
+  const hasImages = messages.some(
+    (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url')
+  )
+  const visionModel = config.visionModel?.trim() || 'qwen-vl-plus'
+  const model = hasImages ? visionModel : config.model
+
+  let currentMessages: ChatMessageWithTools[] = [...messages]
+  let fullContent = ''
+
+  const doOneRound = async (): Promise<{
+    content: string
+    toolCalls: Array<{ id: string; name: string; arguments: string }> | null
+  }> => {
+    const body: Record<string, unknown> = {
+      model,
+      messages: currentMessages,
+      stream: true,
+      tools,
+    }
+
+    const response = await fetch(config.apiEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify(body),
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      throw new Error(`API request failed: ${response.status} - ${errorText}`)
+    }
+
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let content = ''
+    const toolCallsAcc: Record<
+      number,
+      { id: string; name: string; arguments: string }
+    > = {}
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue
+        const data = line.slice(6).trim()
+        if (data === '[DONE]') continue
+
+        try {
+          const json = JSON.parse(data)
+          const delta = json.choices?.[0]?.delta
+          if (!delta) continue
+
+          if (delta.content) {
+            content += delta.content
+            fullContent += delta.content
+            onChunk(delta.content, fullContent)
+          }
+
+          if (delta.tool_calls) {
+            for (const tc of delta.tool_calls) {
+              const idx = tc.index
+              if (!(idx in toolCallsAcc)) {
+                toolCallsAcc[idx] = {
+                  id: tc.id || `call_${idx}`,
+                  name: '',
+                  arguments: '',
+                }
+              }
+              if (tc.function?.name) toolCallsAcc[idx].name += tc.function.name
+              if (tc.function?.arguments)
+                toolCallsAcc[idx].arguments += tc.function.arguments
+            }
+          }
+        } catch {
+          // ignore parse errors
+        }
+      }
+    }
+
+    const toolCallsList = Object.keys(toolCallsAcc).length
+      ? (Object.values(toolCallsAcc) as Array<{
+          id: string
+          name: string
+          arguments: string
+        }>)
+      : null
+
+    return { content, toolCalls: toolCallsList }
+  }
+
+  let round = 0
+  const maxRounds = 10
+  while (round < maxRounds) {
+    const result = await doOneRound()
+    if (!result.toolCalls || result.toolCalls.length === 0) {
+      return fullContent
+    }
+
+    const assistantMsg: ToolCallMessage = {
+      role: 'assistant',
+      content: result.content || null,
+      tool_calls: result.toolCalls.map((tc) => ({
+        id: tc.id,
+        type: 'function' as const,
+        function: { name: tc.name, arguments: tc.arguments },
+      })),
+    }
+    currentMessages.push(assistantMsg)
+
+    for (const tc of result.toolCalls) {
+      let args: Record<string, unknown> = {}
+      try {
+        if (tc.arguments.trim()) {
+          args = JSON.parse(tc.arguments) as Record<string, unknown>
+        }
+      } catch {
+        // ignore parse error
+      }
+      const toolResult = await mcpCallTool(tc.name, args)
+      currentMessages.push({
+        role: 'tool',
+        tool_call_id: tc.id,
+        content: toolResult,
+      } as ToolResultMessage)
+    }
+    round++
   }
 
   return fullContent

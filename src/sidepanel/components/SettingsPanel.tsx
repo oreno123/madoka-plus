@@ -11,6 +11,7 @@ import { usePromptTemplates } from "../hooks/usePromptTemplates";
 import { variants } from "../styles/animations";
 import { ThemeSelector } from "./common/ThemeToggle";
 import { PromptTemplateManager } from "./composer/PromptTemplateManager";
+import { MCPSettings } from "./MCPSettings";
 import { sendToBackground } from "../../shared/messaging";
 import type {
   MemorySettings,
@@ -608,6 +609,16 @@ export function SettingsPanel() {
             </div>
           </section>
         )}
+
+        {/* MCP 服务 */}
+        <section>
+          <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">
+            MCP 服务
+          </h3>
+          <div className="p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)]">
+            <MCPSettings />
+          </div>
+        </section>
 
         {/* Prompt Templates */}
         <section>

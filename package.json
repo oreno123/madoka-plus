@@ -8,13 +8,15 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.1",
     "@mozilla/readability": "^0.6.0",
     "framer-motion": "^11.0.0",
     "marked": "^12.0.0",
     "pdfjs-dist": "^4.9.155",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "turndown": "^7.1.2"
+    "turndown": "^7.1.2",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.0.0-beta.23",

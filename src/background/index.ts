@@ -3,7 +3,7 @@
  * Handles search, content reading, API calls, and Action Space operations
  */
 
-import type { SearchEngine, SearchContext, MessageItem } from "../shared/types";
+import type { SearchEngine, SearchContext, MessageItem, OpenAITool } from "../shared/types";
 import type {
   ActionParams,
   ActionSpace,
@@ -16,6 +16,7 @@ import { searchAndRead, searchAndReadMultiRound } from "./search";
 import {
   handleChat,
   callTongyiAPI,
+  callTongyiAPIWithTools,
   condenseQuestion,
   type HistoryMessage,
 } from "./api";
@@ -275,6 +276,37 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     saveConfig(request.config).then((success) => sendResponse({ success }));
     return true;
   }
+
+  if (request.action === "mcpGetConfig") {
+    (async () => {
+      try {
+        const { getMCPConfig } = await import("./config");
+        const { servers, tokens, hasTokens } = await getMCPConfig();
+        sendResponse({ success: true, servers, tokens, hasTokens });
+      } catch (e) {
+        sendResponse({ success: false, servers: [], error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "mcpSaveConfig") {
+    (async () => {
+      try {
+        const { saveMCPConfig } = await import("./config");
+        const success = await saveMCPConfig(
+          request.servers || [],
+          request.tokens
+        );
+        sendResponse({ success });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  // MCP Test Connection 现在由 SidePanel 直接处理，不再需要 Background 转发
 
   if (request.action === "readPage") {
     handleReadPageRequest(request, sendResponse);
@@ -1029,6 +1061,9 @@ async function handleSmartChatRequest(
     tabId?: number;
     autoReadPage?: boolean;
     selectedBlocks?: string[];
+    mcpTools?: OpenAITool[];
+    mcpToolsPrompt?: string;
+    mcpToolToServer?: Record<string, string>;
   },
   sender: chrome.runtime.MessageSender,
 ) {
@@ -1218,20 +1253,39 @@ async function handleSmartChatRequest(
       memoryContext: memoryContext || undefined,
       requestMemoryTags: shouldRequestMemoryTags,
       images: request.images,
+      mcpToolsPrompt: request.mcpToolsPrompt,
     });
 
-    // Call API with streaming
+    // Call API with streaming（有 MCP 工具时走 tools 流程）
     sendToUI({ action: "status", message: null }); // Clear status
 
     let fullResponse = "";
-    await callTongyiAPI(messages, (chunk, content) => {
+    const onChunk = (chunk: string, content: string) => {
       fullResponse = content;
-      sendToUI({
-        action: "streamChunk",
-        chunk,
-        content,
-      });
-    });
+      sendToUI({ action: "streamChunk", chunk, content });
+    };
+
+    if (request.mcpTools?.length && request.mcpToolToServer) {
+      const mcpCallTool = (name: string, args: Record<string, unknown>) =>
+        new Promise<string>((resolve) => {
+          chrome.runtime.sendMessage(
+            { action: "mcpCallTool", name, args },
+            (response: { success?: boolean; result?: string; error?: string }) => {
+              if (chrome.runtime.lastError) {
+                resolve(`[TOOL_FAILED] ${chrome.runtime.lastError.message}`);
+              } else if (response?.success && response.result !== undefined) {
+                resolve(response.result);
+              } else {
+                const err = response?.error || "Unknown error";
+                resolve(`[TOOL_FAILED] ${err}`);
+              }
+            }
+          );
+        });
+      await callTongyiAPIWithTools(messages, request.mcpTools, onChunk, mcpCallTool);
+    } else {
+      await callTongyiAPI(messages, onChunk);
+    }
 
     // Send completion message
     sendToUI({
@@ -1450,6 +1504,9 @@ async function handleSendMessagesRequest(
     tabId?: number;
     autoReadPage?: boolean;
     selectedBlocks?: string[];
+    mcpTools?: OpenAITool[];
+    mcpToolsPrompt?: string;
+    mcpToolToServer?: Record<string, string>;
   },
   sender: chrome.runtime.MessageSender,
 ) {
@@ -1693,20 +1750,39 @@ async function handleSendMessagesRequest(
       systemContext: systemContext || undefined,
       requestMemoryTags: shouldRequestMemoryTags,
       images: request.images,
+      mcpToolsPrompt: request.mcpToolsPrompt,
     });
 
-    // Call API with streaming
+    // Call API with streaming（有 MCP 工具时走 tools 流程）
     sendToUI({ action: "status", message: null }); // Clear status
 
     let fullResponse = "";
-    await callTongyiAPI(messages, (chunk, content) => {
+    const onChunk = (chunk: string, content: string) => {
       fullResponse = content;
-      sendToUI({
-        action: "streamChunk",
-        chunk,
-        content,
-      });
-    });
+      sendToUI({ action: "streamChunk", chunk, content });
+    };
+
+    if (request.mcpTools?.length && request.mcpToolToServer) {
+      const mcpCallTool = (name: string, args: Record<string, unknown>) =>
+        new Promise<string>((resolve) => {
+          chrome.runtime.sendMessage(
+            { action: "mcpCallTool", name, args },
+            (response: { success?: boolean; result?: string; error?: string }) => {
+              if (chrome.runtime.lastError) {
+                resolve(`[TOOL_FAILED] ${chrome.runtime.lastError.message}`);
+              } else if (response?.success && response.result !== undefined) {
+                resolve(response.result);
+              } else {
+                const err = response?.error || "Unknown error";
+                resolve(`[TOOL_FAILED] ${err}`);
+              }
+            }
+          );
+        });
+      await callTongyiAPIWithTools(messages, request.mcpTools, onChunk, mcpCallTool);
+    } else {
+      await callTongyiAPI(messages, onChunk);
+    }
 
     // Send completion message
     sendToUI({

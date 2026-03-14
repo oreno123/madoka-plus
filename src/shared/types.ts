@@ -49,6 +49,29 @@ export interface SearchContext {
 // 搜索引擎
 export type SearchEngine = "bing" | "google";
 
+// MCP Server 配置（token 单独存储，不在此）
+export interface MCPServerConfig {
+  id: string;
+  name: string;
+  url: string;
+  authType: "none" | "bearer";
+  enabled: boolean;
+}
+
+// 通义千问 OpenAI 兼容的 tool 格式
+export interface OpenAITool {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: {
+      type: "object";
+      properties?: Record<string, { type: string; description?: string }>;
+      required?: string[];
+    };
+  };
+}
+
 // 应用配置
 export interface AppConfig {
   apiKey: string;
@@ -212,6 +235,35 @@ export interface MessageItem {
     resource_infos?: ResourceInfo[];
     ori_query?: string;
   };
+}
+
+export interface MCPGetConfigMessage {
+  action: "mcpGetConfig";
+}
+
+export interface MCPGetConfigResponse {
+  success: boolean;
+  servers: MCPServerConfig[];
+  /** 是否有 token（不返回明文） */
+  hasTokens?: Record<string, boolean>;
+}
+
+export interface MCPSaveConfigMessage {
+  action: "mcpSaveConfig";
+  servers: MCPServerConfig[];
+  tokens?: Record<string, string>;
+}
+
+export interface MCPTestConnectionMessage {
+  action: "mcpTestConnection";
+  server: MCPServerConfig;
+  token?: string;
+}
+
+export interface MCPTestConnectionResponse {
+  success: boolean;
+  toolsCount?: number;
+  error?: string;
 }
 
 export type BackgroundMessage =
