@@ -12,7 +12,7 @@ import { variants } from "../styles/animations";
 import { ThemeSelector } from "./common/ThemeToggle";
 import { PromptTemplateManager } from "./composer/PromptTemplateManager";
 import { MCPSettings } from "./MCPSettings";
-import { sendToBackground } from "../../shared/messaging";
+import { sendToBackground, saveConfig } from "../../shared/messaging";
 import type {
   MemorySettings,
   ObsidianSettings,
@@ -72,6 +72,10 @@ export function SettingsPanel() {
   const [selectedFont,setSelectedFont] = useState<FontOption>('system')
   const [selectedFontSize,setSelectedFontSize] = useState<FontSizeOption>('medium')
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false)
+  const [apiKeyEditing, setApiKeyEditing] = useState("")
+  const [apiKeyShowMask, setApiKeyShowMask] = useState(true)
+  const [apiKeySaveStatus, setApiKeySaveStatus] = useState<"idle" | "success" | "error">("idle")
+  const [apiKeyError, setApiKeyError] = useState("")
 
   // 提示词模板管理
   const {
@@ -301,6 +305,102 @@ export function SettingsPanel() {
 
       {/* Settings content */}
       <div className="flex-1 overflow-y-auto p-4 space-y-6 hide-scrollbar">
+        {/* API / 登录 */}
+        <section>
+          <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">
+            API / 登录
+          </h3>
+          <div className="p-3 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-primary)] space-y-3">
+            <div className="text-sm text-[var(--text-primary)]">
+              {config.apiKey
+                ? `已配置 ${apiKeyShowMask ? "sk-" + config.apiKey.slice(3, 7) + "****" : config.apiKey}`
+                : "未配置"}
+            </div>
+            {config.apiKey && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setApiKeyShowMask((v) => !v)}
+                  className="text-xs text-[var(--accent-primary)] hover:underline"
+                >
+                  {apiKeyShowMask ? "显示" : "隐藏"}
+                </button>
+              </div>
+            )}
+            <div className="space-y-2">
+              <label className="text-xs text-[var(--text-muted)]">修改 API Key</label>
+              <input
+                type="password"
+                value={apiKeyEditing}
+                onChange={(e) => {
+                  setApiKeyEditing(e.target.value)
+                  setApiKeyError("")
+                  setApiKeySaveStatus("idle")
+                }}
+                placeholder="留空则不修改；输入新 Key 后点击保存"
+                className="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
+              />
+              {apiKeyError && (
+                <div className="text-xs text-red-500">{apiKeyError}</div>
+              )}
+              {apiKeySaveStatus === "success" && (
+                <div className="text-xs text-green-600 dark:text-green-400">已保存</div>
+              )}
+              {apiKeySaveStatus === "error" && (
+                <div className="text-xs text-red-500">保存失败</div>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={!apiKeyEditing.trim() || saving}
+                  onClick={async () => {
+                    const trimmed = apiKeyEditing.trim()
+                    if (!trimmed) return
+                    if (!trimmed.startsWith("sk-") || trimmed.length < 20) {
+                      setApiKeyError("格式错误：应以 sk- 开头且长度足够")
+                      return
+                    }
+                    setApiKeyError("")
+                    const res = await saveConfig({ apiKey: trimmed })
+                    if (res.success) {
+                      updateConfig("apiKey", trimmed)
+                      setApiKeyEditing("")
+                      setApiKeySaveStatus("success")
+                      setTimeout(() => setApiKeySaveStatus("idle"), 2000)
+                    } else {
+                      setApiKeySaveStatus("error")
+                    }
+                  }}
+                  className="px-3 py-1.5 text-sm bg-[var(--accent-primary)] hover:bg-[var(--accent-secondary)] text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  保存 Key
+                </button>
+              </div>
+            </div>
+            {config.apiKey && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!confirm("确定要清除 API Key 并退出登录吗？")) return
+                  const res = await saveConfig({ apiKey: "" })
+                  if (res.success) window.location.reload()
+                }}
+                className="text-sm text-[var(--text-muted)] hover:text-red-500"
+              >
+                清除并退出登录
+              </button>
+            )}
+            <a
+              href="https://dashscope.console.aliyun.com/apiKey"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-[var(--accent-primary)] hover:underline block"
+            >
+              如何获取 API Key？
+            </a>
+          </div>
+        </section>
+
         {/* Appearance */}
         <section>
           <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">

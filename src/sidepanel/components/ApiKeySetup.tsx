@@ -1,6 +1,5 @@
 /**
- * API Key Setup Component
- * First-time setup page for entering API Key
+ * 登录页：首次使用或未配置 API Key 时，由用户自行填写通义千问 API Key
  */
 
 import { useState } from 'react'
@@ -61,10 +60,10 @@ export function ApiKeySetup() {
         {/* Logo / Title */}
         <div className="text-center space-y-2">
           <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-            欢迎使用 Madoka
+            登录 Madoka
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            您的智能浏览器助手
+            请使用您的通义千问 API Key 登录以使用 AI 功能
           </p>
         </div>
 
@@ -72,10 +71,10 @@ export function ApiKeySetup() {
         <div className="bg-[var(--bg-secondary)] rounded-xl p-6 space-y-4 border border-[var(--border-primary)]">
           <div className="space-y-2">
             <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-              配置 API Key
+              填写 API Key
             </h2>
             <p className="text-sm text-[var(--text-secondary)]">
-              请输入您的通义千问 API Key 以开始使用 AI 功能
+              请前往阿里云控制台获取 API Key 并粘贴到下方
             </p>
           </div>
 
@@ -106,7 +105,7 @@ export function ApiKeySetup() {
             disabled={isSaving}
             className="w-full py-2.5 px-4 bg-[var(--accent-primary)] hover:bg-[var(--accent-secondary)] text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isSaving ? '保存中...' : '保存并开始使用'}
+            {isSaving ? '登录中...' : '登录'}
           </button>
 
           {/* Help Link */}
@@ -125,8 +124,7 @@ export function ApiKeySetup() {
         {/* Tips */}
         <div className="text-xs text-[var(--text-tertiary)] space-y-1">
           <p>• API Key 仅存储在您的浏览器本地</p>
-          <p>• 您的数据不会被发送到任何第三方服务器</p>
-          <p>• 您可以在设置中随时修改 API Key</p>
+          <p>• 您可在设置中修改或清除 API Key（退出登录）</p>
         </div>
       </div>
     </div>
