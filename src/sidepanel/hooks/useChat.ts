@@ -11,8 +11,10 @@ import {
   getAllToolsFromServers,
   setMCPToolToServerForSession,
 } from "../lib/mcpClient";
+import { CONDENSE_MAX_HISTORY_TURNS } from "../../shared/constants";
 
 const GITHUB_CMD_PREFIX = /^\/(github|find|找项目)\s+/i;
+const MAX_HISTORY_MESSAGES = CONDENSE_MAX_HISTORY_TURNS * 2;
 
 /** 获取 MCP 工具并设置会话映射，返回 tools / prompt / toolToServer 供 Background 使用 */
 async function fetchMCPToolsForChat(): Promise<{
@@ -105,7 +107,7 @@ export function useChat() {
       startResponse();
 
       const tab = await getActiveTab();
-      const history =
+      const rawHistory =
         state.conversations
           .find((c) => c.id === state.activeConversationId)
           ?.messages.filter((m) => m.role !== "system")
@@ -114,6 +116,10 @@ export function useChat() {
             content: m.content,
             ...(m.role === "user" && m.images?.length ? { images: m.images } : {}),
           })) || [];
+      const history =
+        MAX_HISTORY_MESSAGES > 0
+          ? rawHistory.slice(-MAX_HISTORY_MESSAGES)
+          : rawHistory;
 
       const useSmartChat = mode === "chat";
       const mcpToolsPayload = await fetchMCPToolsForChat();
@@ -218,7 +224,7 @@ export function useChat() {
       startResponse();
 
       const tab = await getActiveTab();
-      const history =
+      const rawHistory =
         state.conversations
           .find((c) => c.id === state.activeConversationId)
           ?.messages.filter((m) => m.role !== "system")
@@ -228,6 +234,10 @@ export function useChat() {
             ...(m.role === "user" && m.images?.length ? { images: m.images } : {}),
             ...(m.role === "user" && m.resource_infos?.length ? { resource_infos: m.resource_infos } : {}),
           })) || [];
+      const history =
+        MAX_HISTORY_MESSAGES > 0
+          ? rawHistory.slice(-MAX_HISTORY_MESSAGES)
+          : rawHistory;
 
       const useSmartChat = mode === "chat";
       const mcpToolsPayload = await fetchMCPToolsForChat();

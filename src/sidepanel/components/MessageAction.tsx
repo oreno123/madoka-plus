@@ -89,7 +89,7 @@ export function MessageActionBar({ messageId, content }: MessageActionBarProps) 
 
         {/* 下拉菜单 */}
         {showCopyMenu && (
-          <div className="absolute top-full left-0 mt-1 py-1 bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg shadow-lg z-10 min-w-[120px]">
+          <div className="absolute bottom-full left-0 mb-1 py-1 bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg shadow-lg z-20 min-w-[120px]">
             <button
               onClick={copyPlainText}
               className="w-full px-3 py-1.5 text-xs text-left text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition-colors"
