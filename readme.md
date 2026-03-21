@@ -1,6 +1,24 @@
 # Madoka — 智能搜索助手
 
+**Chrome side panel extension:** web search, Tongyi (DashScope) chat, page context, memory & optional Obsidian sync.
+
 **版本 2.0.0** · Chrome 扩展（Manifest V3）· 侧边栏原生体验
+
+---
+
+## 目录
+
+- [产品定位](#产品定位)
+- [界面预览](#界面预览)
+- [环境要求](#环境要求)
+- [核心能力一览](#核心能力一览)
+- [快速开始](#快速开始)
+- [常见问题](#常见问题)
+- [技术栈](#技术栈)
+- [权限与隐私（摘要）](#权限与隐私摘要)
+- [仓库结构（精简）](#仓库结构精简)
+- [参与贡献](#参与贡献)
+- [许可证与声明](#许可证与声明)
 
 ---
 
@@ -18,6 +36,26 @@ Madoka 是一款面向 **日常浏览与深度检索** 的浏览器 AI 助手。
 
 - 不是独立笔记应用或云盘；记忆与同步依赖本机存储与您授权的目录  
 - 不是通用 RPA；Action Space 面向页面内可解释的可操作元素，以安全提示与人工确认为主  
+
+---
+
+## 界面预览
+
+<p align="center">
+  <img src="public/icons/icon128.png" alt="Madoka 扩展图标" width="96" height="96" />
+</p>
+
+> **截图（可选）：** 将侧栏对话、@ 上下文、设置页等截图放入 [`docs/images/`](docs/images/)，并在本段下方用 Markdown 引用，例如 `![侧栏](docs/images/sidepanel.png)`（注意为 API Key 打码）。
+
+---
+
+## 环境要求
+
+| 项 | 说明 |
+|----|------|
+| **Node.js** | **20.19+** 或 **22.12+**（与 Vite 7 要求一致） |
+| **包管理** | npm（随 Node 安装） |
+| **Chrome** | **114+**（Manifest V3 与侧栏 API） |
 
 ---
 
@@ -80,7 +118,7 @@ npm run build
 
 1. 打开 Chrome，访问 `chrome://extensions/`  
 2. 开启「开发者模式」  
-3. 「加载已解压的扩展程序」→ 选择项目下的 **`dist`** 目录  
+3. 「加载已解压的扩展程序」→ 选择项目下的 **`dist`** 目录（不是仓库根目录）  
 
 ### 3. 首次配置
 
@@ -98,6 +136,18 @@ npm run dev
 
 ---
 
+## 常见问题
+
+| 现象 | 建议排查 |
+|------|----------|
+| 构建报错或 Vite 无法启动 | 确认 Node 版本满足上文 **环境要求**；删除 `node_modules` 后重新 `npm install` |
+| 扩展加载后无侧栏 / 无反应 | 确认加载的是 **`dist`** 目录；未执行 `npm run build` 时 `dist` 可能不存在或过期 |
+| 对话报错 / 无回复 | 在设置中检查 **通义 API Key**、Endpoint 与模型名；确认网络可访问 DashScope |
+| 搜索无结果或异常 | 检查设置中的搜索引擎与轮数；部分网络环境需可访问 Google/Bing |
+| 权限与数据去向 | 见下文 **权限与隐私** 与 **`PROJECT_DOCUMENTATION.md`** 中的权限表 |
+
+---
+
 ## 技术栈
 
 - **UI**：React 18、TypeScript、Tailwind CSS、Framer Motion  
@@ -110,7 +160,7 @@ npm run dev
 ## 权限与隐私（摘要）
 
 扩展申请 **storage、scripting、sidePanel、tabs、bookmarks、history、contextMenus、notifications** 等权限，用于配置与记忆存储、侧栏、标签页与上下文读取、右键菜单等。  
-**host_permissions** 包含搜索引擎、阿里云 DashScope 以及 **`<all_urls>`**，用于抓取与 API 调用；请在官方商店说明或隐私政策中向最终用户写明数据流向与本地/云端范围。  
+**host_permissions** 包含搜索引擎、阿里云 DashScope 以及 **`<all_urls>`**，用于抓取与 API 调用；若上架 Chrome 网上应用店，请在商店说明或隐私政策中向最终用户写明数据流向与本地/云端范围。  
 
 详细权限表见仓库内 **`PROJECT_DOCUMENTATION.md`**。  
 
@@ -131,9 +181,15 @@ src/
 
 ---
 
+## 参与贡献
+
+欢迎通过 Issue 反馈问题、通过 Pull Request 提交改进。提交前请本地执行 `npm run build` 确保可通过构建。
+
+---
+
 ## 许可证与声明
 
-若尚未在仓库根目录提供 `LICENSE`，请自行补充开源或专有许可条款。  
+本项目以 **MIT License** 授权，详见根目录 [`LICENSE`](LICENSE)。  
 第三方 API（通义、MyMemory、Jina 相关服务、MCP Server 等）的使用须遵守各自服务条款与配额限制。  
 
 ---
