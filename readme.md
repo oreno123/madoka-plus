@@ -1,88 +1,141 @@
-# Madoka - 智能搜索助手 v2.0
+# Madoka — 智能搜索助手
 
-联网搜索增强 LLM 对话插件，基于 Jina Reader 与通义千问
-
-## 功能特性
-
-- **智能对话**: 联网搜索 + 通义千问，自动判断是否需要搜索并整合答案
-- **划词翻译**: 选中文本后自动翻译（MyMemory API），支持固定弹窗(使用alt+t控制开启)
-- **链接总结**: 右键链接选择「总结此链接」，在侧边栏查看 AI 总结与关键要点
-- **Agent 模式**: 分析页面可交互元素，生成并执行操作计划
-- **@ 引用**: 引用标签页、书签、历史记录、当前页面作为上下文
-- **多轮对话**: 支持追问与独立问题重写（Condense Question）
-
-## 技术栈
-
-- **前端框架**: React 18 + TypeScript
-- **构建工具**: Vite + CRXJS
-- **样式方案**: TailwindCSS
-- **动画库**: Framer Motion
-- **状态管理**: React Context + useReducer
-
-## 配置
-
-首次使用需在侧边栏设置中配置 **通义 API Key**。划词翻译使用 MyMemory 免费 API，无需配置。
-
-## 开发
-
-```bash
-# 安装依赖
-npm install
-
-# 开发模式
-npm run dev
-
-# 构建生产版本
-npm run build
-```
-
-## 加载扩展
-
-1. 运行 `npm run build`
-2. 打开 Chrome，进入 `chrome://extensions/`
-3. 启用「开发者模式」
-4. 点击「加载已解压的扩展程序」
-5. 选择 `dist` 目录
-
-## 项目结构
-
-```
-src/
-├── background/          # Service Worker
-│   ├── index.ts        # 入口、消息路由、链接总结/翻译 API
-│   ├── config.ts       # 配置管理
-│   ├── search.ts       # 搜索逻辑
-│   ├── api.ts          # 通义 API
-│   └── context.ts      # 标签页/书签/历史
-├── content/            # Content Script
-│   ├── index.ts        # 入口、消息处理
-│   ├── reader.ts       # 页面读取
-│   ├── parser.ts       # 搜索解析
-│   ├── translation-popup.ts   # 划词翻译弹窗
-│   ├── link-summary-popup.ts  # 链接总结弹窗
-│   ├── action-parser.ts      # Action Space 解析
-│   └── action-executor.ts    # Action 执行
-├── sidepanel/          # Side Panel (React)
-│   ├── components/     # UI 组件
-│   │   ├── LinkSummaryPanel.tsx  # 链接总结面板
-│   │   ├── ActionPlan.tsx        # Agent 操作计划
-│   │   └── composer/             # 输入区、@ 引用
-│   ├── context/        # ChatContext 状态管理
-│   └── styles/        # 主题与动画
-├── shared/             # 共享模块
-│   ├── types.ts        # 类型定义
-│   ├── constants.ts    # 常量
-│   └── messaging.ts   # Chrome API 封装
-└── manifest.json       # 扩展清单
-```
-
-## 设计特点
-
-- **沉浸式体验**: AI 回答时自动隐藏非必要 UI
-- **极简配色**: 纯黑白灰，让内容成为焦点
-- **流体动画**: Spring 物理动画，自然流畅
-- **微交互**: 呼吸动画、悬浮反馈、状态指示
+**版本 2.0.0** · Chrome 扩展（Manifest V3）· 侧边栏原生体验
 
 ---
 
-*基于 Jina Reader 与通义千问*
+## 产品定位
+
+Madoka 是一款面向 **日常浏览与深度检索** 的浏览器 AI 助手。它将 **大模型对话**、**真实网页搜索**、**网页正文抽取（Readability / Jina Reader 管线）** 和 **浏览器内上下文（标签页、书签、历史、当前页、划选与截图）** 放在同一套侧边栏工作流里，减少在搜索页、笔记应用和聊天窗口之间来回切换的成本。
+
+**适合谁用**
+
+- 需要「先搜再答」、且希望答案能对照真实检索结果的用户  
+- 希望在当前网页上完成翻译、总结、划选引用与轻量自动化操作的用户  
+- 希望把对话中有价值的片段沉淀为 **本地记忆**，并可选同步到 **Obsidian** 的用户  
+
+**不替代什么**
+
+- 不是独立笔记应用或云盘；记忆与同步依赖本机存储与您授权的目录  
+- 不是通用 RPA；Action Space 面向页面内可解释的可操作元素，以安全提示与人工确认为主  
+
+---
+
+## 核心能力一览
+
+### 对话与检索
+
+| 能力 | 说明 |
+|------|------|
+| **智能对话** | 侧边栏多轮对话，支持流式输出与停止生成；默认对接阿里云 **通义千问**（DashScope 兼容接口） |
+| **联网搜索** | 在 **Google / Bing** 上完成真实检索，结合正文抽取与 LLM 归纳；支持多轮搜索与 query 变体 |
+| **GitHub 搜索** | 独立模式，用于检索仓库；可配置 Token 提升限额，结果以卡片展示 |
+| **追问压缩** | 多轮对话中对追问做 **Condense Question**，便于独立检索与回答 |
+
+### 阅读、翻译与总结
+
+| 能力 | 说明 |
+|------|------|
+| **@ 上下文** | 输入 `@` 引用 **当前页、标签页、书签、历史**；统一拉取正文供模型使用 |
+| **网页划选引用** | 选中文本可同步为上下文，发送时自动附加并在侧栏展示 |
+| **区域截图** | 拖拽框选截图，支持多图；可与视觉模型（如 `qwen-vl-plus`）配合 |
+| **划词翻译** | 选词翻译（默认 **MyMemory**）；支持常态 / 专注（**Alt+T**）/ 关闭；PDF 内同样可用 |
+| **链接总结** | 右键链接 → **「Madoka: 总结此链接」**，侧栏生成摘要与要点，可 **跳转原文高亮** |
+| **PDF** | 基于 **pdfjs** 的查看与翻译/截图等能力（与内容脚本协同） |
+
+### 记忆与同步
+
+| 能力 | 说明 |
+|------|------|
+| **本地记忆** | **IndexedDB** 存储 Episode；支持摘要、主题、板块、权重等；可结合内容分析自动入库 |
+| **画像与权重** | 用户画像维度、引用检测与权重调整，用于长期记忆质量 |
+| **清理策略** | 按保留天数、访问、权重等规则定时清理，并支持配额压力清理 |
+| **Obsidian** | 通过 **File System Access API** 选择库目录，按约定路径写入 Markdown（含 Frontmatter 配置） |
+
+### 自动化与扩展
+
+| 能力 | 说明 |
+|------|------|
+| **Action Space** | 解析页面可操作元素（点击、输入、选择等），生成计划并由执行器操作 DOM，带安全等级提示 |
+| **MCP** | 支持配置多个 **Model Context Protocol** 服务（如语雀、GitHub、自定义），对话中可调用 Tools |
+| **提示词模板** | 模板管理、默认模板、一键优化当前输入（✨） |
+
+### 其他
+
+- **Ask AI**：翻译弹窗内可将问题带入侧栏输入框（`pendingQuestion`）  
+- **主题与字体**：亮色 / 暗色 / 跟随系统；字体与字号可调  
+
+---
+
+## 快速开始
+
+### 1. 安装依赖并构建
+
+```bash
+npm install
+npm run build
+```
+
+### 2. 加载扩展
+
+1. 打开 Chrome，访问 `chrome://extensions/`  
+2. 开启「开发者模式」  
+3. 「加载已解压的扩展程序」→ 选择项目下的 **`dist`** 目录  
+
+### 3. 首次配置
+
+在侧栏 **设置** 中配置 **通义 API Key**（及可选 Endpoint、主模型、视觉模型、搜索引擎与搜索轮数等）。  
+划词翻译使用 MyMemory 公共接口时 **无需** 额外 Key。  
+GitHub 搜索、MCP、Obsidian 等按需在设置中单独配置。  
+
+### 4. 开发调试
+
+```bash
+npm run dev
+```
+
+（具体热更新与 CRX 调试方式以当前 Vite + CRXJS 配置为准。）
+
+---
+
+## 技术栈
+
+- **UI**：React 18、TypeScript、Tailwind CSS、Framer Motion  
+- **构建**：Vite 7、`@crxjs/vite-plugin`  
+- **协议与数据**：MCP SDK、Zod、Marked  
+- **网页与 PDF**：Mozilla Readability、Turndown、pdfjs-dist  
+
+---
+
+## 权限与隐私（摘要）
+
+扩展申请 **storage、scripting、sidePanel、tabs、bookmarks、history、contextMenus、notifications** 等权限，用于配置与记忆存储、侧栏、标签页与上下文读取、右键菜单等。  
+**host_permissions** 包含搜索引擎、阿里云 DashScope 以及 **`<all_urls>`**，用于抓取与 API 调用；请在官方商店说明或隐私政策中向最终用户写明数据流向与本地/云端范围。  
+
+详细权限表见仓库内 **`PROJECT_DOCUMENTATION.md`**。  
+
+---
+
+## 仓库结构（精简）
+
+```
+src/
+├── background/     # Service Worker：对话、搜索、记忆、MCP、Obsidian、截图与消息路由
+├── content/        # 内容脚本：阅读、翻译、链接总结弹窗、Action、区域选择等
+├── sidepanel/      # 侧栏 React 应用（对话、设置、记忆 UI 等）
+├── shared/         # 类型、常量、消息封装等
+└── manifest.json   # 扩展清单
+```
+
+更完整的模块说明与消息协议见 **`PROJECT_DOCUMENTATION.md`** 与 **`docs/`**。  
+
+---
+
+## 许可证与声明
+
+若尚未在仓库根目录提供 `LICENSE`，请自行补充开源或专有许可条款。  
+第三方 API（通义、MyMemory、Jina 相关服务、MCP Server 等）的使用须遵守各自服务条款与配额限制。  
+
+---
+
+**Madoka** — 把搜索、阅读、对话和记忆留在同一侧栏。

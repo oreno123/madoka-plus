@@ -287,3 +287,115 @@ export async function memorySaveObsidianSettings(settings: Partial<ObsidianSetti
   await db.saveObsidianSettings(settings)
   return { success: true }
 }
+
+/** 与记忆库 UI 一致：按大类展示名删除（含「未分类」） */
+function episodeDisplayMainBlock(ep: Episode): string {
+  return ep.block?.trim() || '未分类'
+}
+
+export async function memoryDeleteByMainBlock(
+  mainBlock: string,
+): Promise<{ success: boolean; deleted: number }> {
+  const all = await db.getAllEpisodes()
+  const toDelete = all.filter((e) => episodeDisplayMainBlock(e) === mainBlock)
+  try {
+    await runObsidianDeleteForEpisodes(toDelete)
+  } catch {
+    /* ignore */
+  }
+  for (const ep of toDelete) {
+    await db.deleteEpisode(ep.uid)
+  }
+  return { success: true, deleted: toDelete.length }
+}
+
+export async function memoryExportEpisodes(
+  uids: string[],
+): Promise<{ success: boolean; data?: string; error?: string }> {
+  try {
+    const all = await db.getAllEpisodes()
+    const set = new Set(uids)
+    const selected = all.filter((e) => set.has(e.uid))
+    const payload = {
+      version: 1 as const,
+      type: 'madoka_memory_export' as const,
+      exportedAt: new Date().toISOString(),
+      episodes: selected,
+    }
+    return { success: true, data: JSON.stringify(payload, null, 2) }
+  } catch (e) {
+    return { success: false, error: (e as Error).message }
+  }
+}
+
+function coerceImportedEpisode(raw: Record<string, unknown>): Episode | null {
+  const uid = typeof raw.uid === 'string' ? raw.uid : ''
+  if (!uid || typeof raw.content !== 'string') return null
+  const now = Date.now()
+  const md = raw.metadata && typeof raw.metadata === 'object' ? (raw.metadata as Episode['metadata']) : {}
+  return {
+    uid,
+    content: raw.content,
+    role: raw.role === 'user' || raw.role === 'assistant' || raw.role === 'system' ? raw.role : 'assistant',
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : now,
+    lastAccessed: typeof raw.lastAccessed === 'number' ? raw.lastAccessed : now,
+    producerId: typeof raw.producerId === 'string' ? raw.producerId : 'import',
+    producerRole: typeof raw.producerRole === 'string' ? raw.producerRole : 'assistant',
+    weight: typeof raw.weight === 'number' ? raw.weight : 0.7,
+    metadata: md,
+    isLongTermCandidate: !!raw.isLongTermCandidate,
+    isLongTerm: !!raw.isLongTerm,
+    pinned: !!raw.pinned,
+    syncToObsidian: !!raw.syncToObsidian,
+    syncStatus:
+      raw.syncStatus === 'success' ||
+      raw.syncStatus === 'failed' ||
+      raw.syncStatus === 'retrying' ||
+      raw.syncStatus === 'pending'
+        ? raw.syncStatus
+        : '',
+    markdownPath: typeof raw.markdownPath === 'string' ? raw.markdownPath : '',
+    summary: typeof raw.summary === 'string' ? raw.summary : '',
+    topics: Array.isArray(raw.topics) ? (raw.topics as string[]) : [],
+    memoryType: typeof raw.memoryType === 'string' ? raw.memoryType : 'short',
+    personaSignals: Array.isArray(raw.personaSignals) ? (raw.personaSignals as string[]) : [],
+    block: typeof raw.block === 'string' ? raw.block : undefined,
+    subBlock: typeof raw.subBlock === 'string' ? raw.subBlock : undefined,
+    shortTitle: typeof raw.shortTitle === 'string' ? raw.shortTitle : undefined,
+  }
+}
+
+export async function memoryImportEpisodes(
+  jsonStr: string,
+): Promise<{ success: boolean; added?: number; skipped?: number; error?: string }> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(jsonStr)
+  } catch {
+    return { success: false, error: '无效 JSON' }
+  }
+  const data = parsed as { episodes?: unknown[] }
+  if (!Array.isArray(data.episodes)) {
+    return { success: false, error: '缺少 episodes 数组' }
+  }
+  const existing = await db.getAllEpisodes()
+  const existingUids = new Set(existing.map((e) => e.uid))
+  let added = 0
+  let skipped = 0
+  for (const item of data.episodes) {
+    if (!item || typeof item !== 'object') {
+      skipped++
+      continue
+    }
+    const ep = coerceImportedEpisode(item as Record<string, unknown>)
+    if (!ep || existingUids.has(ep.uid)) {
+      skipped++
+      continue
+    }
+    ep.weight = computeWeight(ep)
+    await db.addEpisode(ep)
+    existingUids.add(ep.uid)
+    added++
+  }
+  return { success: true, added, skipped }
+}

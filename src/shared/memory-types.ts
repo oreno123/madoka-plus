@@ -148,3 +148,92 @@ export interface MemoryTagsFromLLM {
 export type ProfileUpdatesFromLLM = Partial<{
   [K in keyof Omit<UserProfileTable, 'updatedAt'>]: Record<string, string | string[]>
 }>
+
+// ========== 以下自 111/Madoka 记忆重构合并：画像 V2、清理配置、自动导出 ==========
+
+/** 用户画像标签项（IndexedDB MadokaProfile） */
+export interface ProfileTag {
+  id: string
+  value: string
+  columnId: string
+  source: 'manual' | 'llm'
+  locked: boolean
+  createdAt: number
+  updatedAt: number
+  conflictWith?: string[]
+}
+
+/** 用户画像栏定义 */
+export interface ProfileColumn {
+  id: string
+  name: string
+  maxTags: number
+  order: number
+  isDefault: boolean
+}
+
+/** 用户画像完整结构（V2） */
+export interface UserProfileV2 {
+  columns: ProfileColumn[]
+  tags: ProfileTag[]
+  version: number
+  updatedAt: number
+}
+
+export const DEFAULT_PROFILE_COLUMNS: ProfileColumn[] = [
+  { id: 'basicInfo', name: '基本信息', maxTags: 25, order: 1, isDefault: true },
+  { id: 'learning', name: '正在学什么', maxTags: 25, order: 2, isDefault: true },
+  { id: 'doing', name: '正在做什么', maxTags: 25, order: 3, isDefault: true },
+  { id: 'likes', name: '喜欢什么', maxTags: 25, order: 4, isDefault: true },
+  { id: 'dislikes', name: '不喜欢什么', maxTags: 25, order: 5, isDefault: true },
+  { id: 'style', name: '喜欢的风格', maxTags: 25, order: 6, isDefault: true },
+  { id: 'preferences', name: '需求与偏好', maxTags: 25, order: 7, isDefault: true },
+]
+
+/** 自动导出规则（Obsidian） */
+export interface AutoExportRule {
+  id: string
+  mainBlock?: string
+  subBlock?: string
+  enabled: boolean
+  triggerType: 'onClose' | 'scheduled' | 'threshold'
+  triggerConfig?: {
+    time?: string
+    count?: number
+  }
+  exportPath?: string
+  lastExportedAt?: number
+}
+
+/** 手动清理配置（与 cleanupEngine 定时清理并存） */
+export interface CleanupConfig {
+  enabled: boolean
+  manualTrigger: boolean
+  cleanupPercentage: number
+  autoCleanup: boolean
+  autoCleanupThreshold: number
+}
+
+export const DEFAULT_CLEANUP_CONFIG: CleanupConfig = {
+  enabled: true,
+  manualTrigger: true,
+  cleanupPercentage: 0.1,
+  autoCleanup: false,
+  autoCleanupThreshold: 1000,
+}
+
+/** LLM 返回的单条画像标签更新（V2） */
+export interface ProfileTagUpdateFromLLM {
+  columnId: string
+  value: string
+  action: 'add' | 'remove' | 'update'
+}
+
+/** LLM 返回的用户画像更新集合（V2） */
+export interface ProfileTagsFromLLM {
+  tags?: ProfileTagUpdateFromLLM[]
+  conflicts?: {
+    tagId: string
+    reason: string
+  }[]
+}

@@ -321,3 +321,31 @@ export async function writeEpisodesToObsidianWithHandle(
   }
   return { written, failed, writtenEntries }
 }
+
+/**
+ * 批量导出到当前已保存的 Obsidian 库（自动导出规则等调用）
+ */
+export async function runObsidianExport(
+  episodes: Episode[],
+  _exportPath?: string,
+): Promise<{ success: boolean; path?: string; error?: string }> {
+  try {
+    const raw = await getObsidianRawFromIDB()
+    const rootHandle = raw?.rootDirHandle as
+      | FileSystemDirectoryHandle
+      | undefined
+    if (!rootHandle) {
+      return { success: false, error: '未设置 Obsidian 目录' }
+    }
+    const settings = await getObsidianSettings()
+    const result = await writeEpisodesToObsidianWithHandle(rootHandle, episodes)
+    return {
+      success: result.failed === 0,
+      path: settings.subDir || 'MadokaMemory',
+      error:
+        result.failed > 0 ? `${result.failed} 条写入失败` : undefined,
+    }
+  } catch (e) {
+    return { success: false, error: (e as Error).message }
+  }
+}

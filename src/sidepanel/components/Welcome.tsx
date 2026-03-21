@@ -5,6 +5,7 @@
 
 import { motion } from 'framer-motion'
 import { variants, logoAnimation } from '../styles/animations'
+import { MadokaIcon } from './common/MadokaIcon'
 
 export function Welcome() {
   return (
@@ -17,10 +18,16 @@ export function Welcome() {
     >
       {/* Logo */}
       <motion.div
-        className="w-16 h-16 bg-gradient-to-br from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white rounded-2xl flex items-center justify-center text-2xl font-bold mb-4 shadow-[0_10px_30px_-10px_rgba(var(--accent-primary-rgb,59,130,246),0.6)] transition-all duration-300 hover:shadow-[0_15px_40px_-10px_rgba(var(--accent-primary-rgb,59,130,246),0.8)] hover:scale-105"
+        className="mb-4 flex h-14 w-14 flex-col overflow-hidden rounded-2xl p-1 shadow-[0_10px_30px_-10px_rgba(var(--accent-primary-rgb,59,130,246),0.6)] ring-1 ring-[var(--border-primary)]/20 box-border transition-all duration-300 hover:shadow-[0_15px_40px_-10px_rgba(var(--accent-primary-rgb,59,130,246),0.8)] hover:scale-105 [transform-origin:center]"
         {...logoAnimation}
       >
-        M
+        <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
+          <MadokaIcon
+            variant="hero"
+            imgSizes="56px"
+            className="max-h-full max-w-full object-contain object-center"
+          />
+        </div>
       </motion.div>
 
       {/* Title */}

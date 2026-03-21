@@ -5,14 +5,17 @@
 
 import type { Episode, UserProfile, MemorySettings, ObsidianSettings, CleanupLogEntry, ProfileUpdatesFromLLM } from '../shared/memory-types'
 import { DEFAULT_MEMORY_SETTINGS, DEFAULT_OBSIDIAN_SETTINGS } from '../shared/memory-types'
+import { MEMORY_DB_NAME, MEMORY_DB_VERSION } from '../shared/memory-db-constants'
 
-const DB_NAME = 'MadokaMemory'
-const DB_VERSION = 1
+const DB_NAME = MEMORY_DB_NAME
+const DB_VERSION = MEMORY_DB_VERSION
 const STORE_EPISODES = 'episodes'
 const STORE_PROFILE = 'userProfile'
 const STORE_SETTINGS = 'memorySettings'
 const STORE_OBSIDIAN = 'obsidianSettings'
 const STORE_LOGS = 'cleanupLogs'
+const STORE_AUTO_EXPORT_RULES = 'autoExportRules'
+const STORE_CLEANUP_CONFIG = 'cleanupConfig'
 
 let dbPromise: Promise<IDBDatabase> | null = null
 
@@ -62,9 +65,23 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_LOGS, { keyPath: 'id' })
         console.log('[memoryDb] Created cleanupLogs store')
       }
+      if (!db.objectStoreNames.contains(STORE_AUTO_EXPORT_RULES)) {
+        const st = db.createObjectStore(STORE_AUTO_EXPORT_RULES, { keyPath: 'id' })
+        st.createIndex('byBlock', ['mainBlock', 'subBlock'], { unique: false })
+        console.log('[memoryDb] Created autoExportRules store')
+      }
+      if (!db.objectStoreNames.contains(STORE_CLEANUP_CONFIG)) {
+        db.createObjectStore(STORE_CLEANUP_CONFIG, { keyPath: 'key' })
+        console.log('[memoryDb] Created cleanupConfig store')
+      }
     }
   })
   return dbPromise
+}
+
+/** 供 autoExportDb / cleanupConfigDb 等与 memoryDb 共用同一连接，勿 close */
+export function openMemoryDatabase(): Promise<IDBDatabase> {
+  return openDb()
 }
 
 // Helper function to wrap IndexedDB operations with timeout

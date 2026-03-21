@@ -15,6 +15,7 @@ import { MemoryOverview } from './components/MemoryOverview'
 import { ApiKeySetup } from './components/ApiKeySetup'
 import { ConversationSelector } from './components/ConversationSelector'
 import { motion } from 'framer-motion'
+import { MadokaIcon } from './components/common/MadokaIcon'
 
 function MainContent() {
   const {
@@ -72,9 +73,14 @@ function MainContent() {
       {/* Header - Logo left, actions + status right */}
       <header className="flex items-center px-4 py-2 border-b border-[var(--border-primary)] bg-[var(--bg-primary)]">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 bg-gradient-to-br from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white rounded-lg flex items-center justify-center text-xs font-bold">
-            M
-          </div>
+          <span className="inline-flex h-6 w-6 shrink-0 flex-col overflow-hidden rounded-lg ring-1 ring-[var(--border-primary)]/25">
+            <span className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-px">
+              <MadokaIcon
+                variant="toolbar"
+                className="max-h-full max-w-full object-contain object-center"
+              />
+            </span>
+          </span>
           <span className="text-sm font-semibold text-[var(--text-primary)]">Madoka</span>
         </div>
 
@@ -137,11 +143,17 @@ function ChatWelcome() {
     >
       {/* Logo */}
       <motion.div
-        className="w-14 h-14 bg-gradient-to-br from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white rounded-2xl flex items-center justify-center text-xl font-bold mb-5 shadow-lg"
+        className="mb-5 flex h-11 w-11 flex-col overflow-hidden rounded-2xl p-1 shadow-lg ring-1 ring-[var(--border-primary)]/20 box-border [transform-origin:center]"
         animate={{ scale: [1, 1.02, 1] }}
         transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
       >
-        M
+        <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
+          <MadokaIcon
+            variant="hero"
+            imgSizes="44px"
+            className="max-h-full max-w-full object-contain object-center"
+          />
+        </div>
       </motion.div>
 
       {/* Title */}

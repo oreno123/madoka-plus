@@ -10,7 +10,28 @@ import type {
   ActionResult,
 } from "../shared/action-types";
 import type { AnyContextRef } from "../shared/context-types";
-import type { UserProfile } from "../shared/memory-types";
+import type {
+  UserProfile,
+  ProfileColumn,
+  ProfileTag,
+  AutoExportRule,
+  CleanupConfig,
+  ProfileTagsFromLLM,
+} from "../shared/memory-types";
+import * as profileV2Db from "./profileDb";
+import { getCleanupConfig, saveCleanupConfig } from "./cleanupConfigDb";
+import * as autoExportRulesDb from "./autoExportDb";
+import { manualTriggerExport } from "./autoExport";
+import { previewCleanup, confirmManualCleanup } from "./memoryCleanup";
+import {
+  processProfileUpdate,
+  getProfileSummary,
+  addManualTags,
+  unlockTag,
+  lockTag,
+  resolveConflict,
+} from "./profileWorker";
+import { findOverlappingTagGroups } from "./profileConflictDetector";
 import { getConfig, saveConfig } from "./config";
 import { searchAndRead, searchAndReadMultiRound } from "./search";
 import {
@@ -50,6 +71,9 @@ import {
   memorySaveUserProfile,
   memoryGetObsidianSettings,
   memorySaveObsidianSettings,
+  memoryDeleteByMainBlock,
+  memoryExportEpisodes,
+  memoryImportEpisodes,
 } from "./memoryWorker";
 import {
   detectMemoryUsage,
@@ -980,6 +1004,367 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     (async () => {
       try {
         const result = await memorySaveObsidianSettings(request.settings || {});
+        sendResponse(result);
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  // ========== 111/Madoka 记忆扩展：画像 V2、清理配置、自动导出 ==========
+
+  if (request.action === "memoryGetUserProfileV2") {
+    (async () => {
+      try {
+        const profile = await profileV2Db.getUserProfileV2();
+        sendResponse({ success: true, profile });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryAddColumn") {
+    (async () => {
+      try {
+        await profileV2Db.addColumn(request.column as ProfileColumn);
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryDeleteColumn") {
+    (async () => {
+      try {
+        await profileV2Db.deleteColumn(request.columnId as string);
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryAddTag") {
+    (async () => {
+      try {
+        await profileV2Db.addTag(request.tag as ProfileTag);
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryUpdateTag") {
+    (async () => {
+      try {
+        await profileV2Db.updateTag(
+          request.tagId as string,
+          (request.updates || {}) as Partial<ProfileTag>,
+        );
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryDeleteTag") {
+    (async () => {
+      try {
+        await profileV2Db.deleteTag(request.tagId as string);
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryClearColumnTags") {
+    (async () => {
+      try {
+        await profileV2Db.clearColumnTags(request.columnId as string);
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryExportUserProfile") {
+    (async () => {
+      try {
+        const data = await profileV2Db.exportUserProfile();
+        sendResponse({ success: true, data });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryImportUserProfile") {
+    (async () => {
+      try {
+        const result = await profileV2Db.importUserProfile(
+          request.data as string,
+        );
+        sendResponse({ success: true, result });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryResetUserProfile") {
+    (async () => {
+      try {
+        await profileV2Db.resetUserProfile();
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryFindDuplicateTags") {
+    (async () => {
+      try {
+        const tags = await profileV2Db.getAllTags();
+        const groups = findOverlappingTagGroups(tags);
+        sendResponse({ success: true, groups });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryProcessProfileUpdate") {
+    (async () => {
+      try {
+        const r = await processProfileUpdate(
+          request.payload as ProfileTagsFromLLM,
+        );
+        sendResponse({ success: true, ...r });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryGetProfileSummary") {
+    (async () => {
+      try {
+        const summary = await getProfileSummary();
+        sendResponse({ success: true, summary });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryAddManualTags") {
+    (async () => {
+      try {
+        const r = await addManualTags(
+          request.tags as { value: string; columnId: string }[],
+        );
+        sendResponse({ success: true, ...r });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryUnlockTag") {
+    (async () => {
+      try {
+        await unlockTag(request.tagId as string);
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryLockTag") {
+    (async () => {
+      try {
+        await lockTag(request.tagId as string);
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryResolveProfileConflict") {
+    (async () => {
+      try {
+        await resolveConflict(request.tagId as string);
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryGetCleanupConfig") {
+    (async () => {
+      try {
+        const config = await getCleanupConfig();
+        sendResponse({ success: true, config });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memorySaveCleanupConfig") {
+    (async () => {
+      try {
+        await saveCleanupConfig(request.config as CleanupConfig);
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryPreviewCleanup") {
+    (async () => {
+      try {
+        const pct =
+          typeof request.percentage === "number"
+            ? request.percentage
+            : (await getCleanupConfig()).cleanupPercentage;
+        const preview = await previewCleanup(pct);
+        sendResponse({ success: true, preview });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryExecuteCleanup") {
+    (async () => {
+      try {
+        const ids = request.episodeIds as string[];
+        const result = await confirmManualCleanup(ids);
+        sendResponse({ success: true, result });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryGetAutoExportRules") {
+    (async () => {
+      try {
+        const rules = await autoExportRulesDb.getAllAutoExportRules();
+        sendResponse({ success: true, rules });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryAddAutoExportRule") {
+    (async () => {
+      try {
+        await autoExportRulesDb.addAutoExportRule(
+          request.rule as AutoExportRule,
+        );
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryDeleteAutoExportRule") {
+    (async () => {
+      try {
+        await autoExportRulesDb.deleteAutoExportRule(
+          request.ruleId as string,
+        );
+        sendResponse({ success: true });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryManualTriggerExport") {
+    (async () => {
+      try {
+        const result = await manualTriggerExport(request.ruleId as string);
+        sendResponse({ success: true, result });
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryDeleteByMainBlock") {
+    (async () => {
+      try {
+        const result = await memoryDeleteByMainBlock(
+          request.mainBlock as string,
+        );
+        sendResponse(result);
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryExportEpisodes") {
+    (async () => {
+      try {
+        const result = await memoryExportEpisodes(
+          request.episodes as string[],
+        );
+        sendResponse(result);
+      } catch (e) {
+        sendResponse({ success: false, error: (e as Error).message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "memoryImportEpisodes") {
+    (async () => {
+      try {
+        const result = await memoryImportEpisodes(request.data as string);
         sendResponse(result);
       } catch (e) {
         sendResponse({ success: false, error: (e as Error).message });
