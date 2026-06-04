@@ -1,0 +1,10 @@
+# Large files (>100MB, exceed GitHub limit)
+Madoka/temp-export-20260528161936.webm
+Madoka/5月29日.mp4
+
+# Dependencies
+node_modules/
+Madoka/node_modules/
+
+# Build output
+Madoka/dist/

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Madoka 宣传页</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Noto+Serif+SC:wght@400;600&family=Playfair+Display:ital,wght@0,600;1,400&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: "Cormorant Garamond", "Noto Serif SC", Georgia, serif;
+    }
+    .page {
+      width: 100%;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 5vh 8vw;
+      position: relative;
+      overflow: hidden;
+    }
+    .page::before {
+      content: '';
+      position: absolute;
+      width: 100vmax;
+      height: 100vmax;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) rotate(-90deg);
+      background: url(bg-blue.png) no-repeat center;
+      background-size: cover;
+    }
+    .page::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: 
+        linear-gradient(180deg, rgba(147, 197, 253, 0.5) 0%, rgba(96, 165, 250, 0.4) 30%, rgba(59, 130, 246, 0.35) 60%, rgba(34, 211, 238, 0.2) 100%);
+      pointer-events: none;
+    }
+    .page > * {
+      position: relative;
+      z-index: 1;
+    }
+    .logo {
+      width: clamp(60px, 8vw, 80px);
+      height: clamp(60px, 8vw, 80px);
+      border-radius: 50%;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      box-shadow: 
+        0 0 30px rgba(59, 130, 246, 0.4),
+        0 4px 20px rgba(34, 197, 94, 0.2);
+    }
+    .logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .title {
+      font-family: "Playfair Display", "Noto Serif SC", Georgia, serif;
+      font-size: clamp(48px, 8vw, 72px);
+      font-weight: 600;
+      font-style: italic;
+      color: #0f172a;
+      margin-bottom: 20px;
+      letter-spacing: 0.08em;
+      text-shadow: 0 2px 8px rgba(59, 130, 246, 0.2);
+    }
+    .subtitle {
+      font-family: "Noto Serif SC", "Songti SC", serif;
+      font-size: clamp(24px, 3.5vw, 36px);
+      font-weight: 400;
+      color: #1e293b;
+      margin-bottom: 4vh;
+      text-align: center;
+      line-height: 1.8;
+      letter-spacing: 0.06em;
+    }
+    .content-box {
+      width: 100%;
+      max-width: 640px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 2vh 0;
+    }
+    .content-box p {
+      font-family: "Cormorant Garamond", "Noto Serif SC", Georgia, serif;
+      font-size: clamp(18px, 2.2vw, 22px);
+      font-style: italic;
+      line-height: 2.4;
+      color: rgba(15, 23, 42, 0.88);
+      margin-bottom: 20px;
+      text-align: center;
+      font-weight: 400;
+      letter-spacing: 0.03em;
+    }
+    .content-box p:last-child {
+      margin-bottom: 0;
+    }
+    .footer {
+      font-family: "Cormorant Garamond", serif;
+      position: absolute;
+      bottom: 5vh;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: clamp(24px, 4vw, 48px);
+      font-size: clamp(14px, 1.8vw, 20px);
+      font-weight: 600;
+      font-style: italic;
+      letter-spacing: 0.2em;
+      color: #0d9488;
+      opacity: 0.9;
+    }
+    .footer span {
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="logo"><img src="dist(17)/end.png" alt="Madoka"></div>
+    <h1 class="title">MADOKA</h1>
+    <p class="subtitle">藏在侧边栏的定制学习助手<br>越用越懂你</p>
+    <div class="content-box">
+      <p>"Your AI companion that learns from every conversation."</p>
+      <p>"The more you use it, the more it understands you."</p>
+    </div>
+    <div class="footer">
+      <span>ZESTY</span>
+      <span>CLEVER</span>
+      <span>HANDY</span>
+      <span>KEEN</span>
+    </div>
+  </div>
+</body>
+</html>

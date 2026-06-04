@@ -1,0 +1,46 @@
+# 依赖
+node_modules/
+package-lock.json
+
+# 构建输出
+dist/
+dist.zip
+*.log
+*.tsbuildinfo
+
+# 编辑器
+.vscode/
+.idea/
+.trae/
+*.swp
+*.swo
+*~
+
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 临时文件
+*.tmp
+.cache/
+temp_*
+tatus
+
+# 环境变量
+.env
+.env.local
+
+# Claude Code
+.claude/
+CLAUDE.md
+personal_thinking.md
+学习.md
+skills/
+
+# Chrome Extension 开发
+*.pem
+*.crx
+
+# 个人笔记
+技术/
